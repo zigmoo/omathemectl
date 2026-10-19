@@ -11,14 +11,61 @@ Column {
   property string selectedId: ""
   property bool galleryOpen: false
   property bool renameOpen: false
+  property bool copyMode: false
+  property string pendingCopyId: ""
   property string pendingRenameId: ""
+  property var pendingFavorites: ({})
+  property string favoriteInFlight: ""
+  function favoritePending(id) { return pendingFavorites[id] !== undefined }
+  function requestFavorite(theme) {
+    if (favoritePending(theme.id)) return
+    var pending = Object.assign({}, pendingFavorites)
+    pending[theme.id] = !theme.favorite
+    pendingFavorites = pending
+    sendFavorite()
+  }
+  function sendFavorite() {
+    if (root.host.busy || favoriteInFlight !== "") return
+    var ids = Object.keys(pendingFavorites)
+    if (!ids.length) return
+    favoriteInFlight = ids[0]
+    root.host.invoke("favorite", favoriteInFlight, pendingFavorites[favoriteInFlight] ? "true" : "false")
+  }
   function saveName(name) {
+    if (copyMode) {
+      pendingCopyId = copySlug.text
+      root.host.invoke("save-as", root.selected.id, JSON.stringify({name: name, id: pendingCopyId}))
+      return
+    }
     pendingRenameId = root.selected.id
     root.host.invoke("rename", pendingRenameId, name)
   }
   Connections {
     target: root.host
     function onBusyChanged() {
+      if (!root.host.busy) {
+        if (root.favoriteInFlight !== "") {
+          var id = root.favoriteInFlight
+          var confirmed = root.host.themes.some(function(theme) { return theme.id === id && theme.favorite === root.pendingFavorites[id] })
+          if (!root.host.failed && !confirmed) { root.host.failed = true; root.host.message = root.host.text("themes.favoriteFailed") }
+          var remaining = Object.assign({}, root.pendingFavorites)
+          delete remaining[id]
+          root.pendingFavorites = remaining
+          root.favoriteInFlight = ""
+          if (confirmed) Qt.callLater(function() {
+            for (var i = 0; i < root.results.length; i++) if (root.results[i].id === id) { list.positionViewAtIndex(i, ListView.Contain); break }
+          })
+        }
+        Qt.callLater(root.sendFavorite)
+      }
+      if (!root.host.busy && root.pendingCopyId !== "") {
+        if (!root.host.failed) {
+          for (var i = 0; i < root.host.themes.length; i++) if (root.host.themes[i].id === root.pendingCopyId) root.selectedId = root.pendingCopyId
+          root.renameOpen = false
+          root.copyMode = false
+        }
+        root.pendingCopyId = ""
+      }
       if (!root.host.busy && root.pendingRenameId !== "") {
         if (!root.host.failed && root.selected && root.selected.id === root.pendingRenameId) renameField.text = root.selected.name
         root.pendingRenameId = ""
@@ -68,8 +115,9 @@ Column {
       onClicked: root.host.invoke("previous", "")
     }
   }
-  Ui.TextField {
+  SearchField {
     id: search
+    clearLabel: root.host.text("search.clear")
     objectName: "themeSearchField"
     width: parent.width
     maximumLength: 160
@@ -174,7 +222,7 @@ Column {
       width: parent.width
       spacing: Style.space(5)
       Text {
-        width: Math.max(0, parent.width - folderButton.width - sourceButton.width - Style.space(10))
+        width: Math.max(0, parent.width - sourceButton.width - Style.space(5))
         anchors.verticalCenter: parent.verticalCenter
         text: root.selected ? root.selected.name : ""
         textFormat: Text.PlainText
@@ -183,25 +231,18 @@ Column {
         font.family: root.host.themeFont
         font.pixelSize: Style.font.body
       }
-      Ui.Button {
+      Ui.PanelActionButton {
         id: sourceButton
         objectName: "themeSourceButton"
-        text: root.host.text("themes.source")
+        iconText: "󰋽"
+        tooltipText: root.selected ? root.host.text("themes.about").arg(root.selected.name) : ""
+        visible: root.selected !== null && root.selected.sourceUrl !== ""
+        width: visible ? implicitWidth : 0
         fontFamily: root.host.themeFont
         foreground: Commons.Color.popups.text
         focusable: true
-        enabled: !root.host.busy && root.selected !== null && root.selected.sourceUrl !== ""
+        enabled: !root.host.busy && visible
         onClicked: root.host.invoke("source", root.selected.id)
-      }
-      Ui.Button {
-        id: folderButton
-        objectName: "themeFolderButton"
-        text: root.host.text("themes.folder")
-        fontFamily: root.host.themeFont
-        foreground: Commons.Color.popups.text
-        focusable: true
-        enabled: !root.host.busy && root.selected !== null
-        onClicked: root.host.invoke("folder", root.selected.id)
       }
     }
     Text {
@@ -242,8 +283,25 @@ Column {
         enabled: !root.host.busy && root.selected !== null && root.selected.canRename === true
         onClicked: {
           root.galleryOpen = false
+          root.copyMode = false
           root.renameOpen = !root.renameOpen
           if (root.renameOpen) { renameField.text = root.selected.name; renameField.forceActiveFocus() }
+        }
+      }
+      Ui.Button {
+        objectName: "saveThemeAsButton"
+        text: root.host.text("copy.button")
+        fontFamily: root.host.themeFont
+        foreground: Commons.Color.popups.text
+        focusable: true
+        enabled: !root.host.busy && root.selected !== null && root.selected.canRename === true
+        onClicked: {
+          root.galleryOpen = false
+          root.copyMode = true
+          root.renameOpen = true
+          renameField.text = root.selected.name
+          copySlug.text = root.selected.id + "-custom"
+          renameField.forceActiveFocus()
         }
       }
     }
@@ -263,9 +321,20 @@ Column {
         onAccepted: if (saveName.enabled) root.saveName(text.trim())
         Keys.onEscapePressed: { root.renameOpen = false; search.forceActiveFocus() }
       }
+      Ui.TextField {
+        id: copySlug
+        objectName: "savedThemeIdentifierField"
+        width: parent.width
+        visible: root.copyMode
+        maximumLength: 120
+        placeholderText: root.host.text("copy.identifier")
+        foreground: Commons.Color.popups.text
+        font.family: root.host.themeFont
+        enabled: !root.host.busy
+      }
       Text {
         width: parent.width
-        text: root.host.text("rename.help")
+        text: root.copyMode ? root.host.text("copy.help").arg(copySlug.text) : root.host.text("rename.help")
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: Qt.alpha(Commons.Color.popups.text, 0.7)
@@ -277,15 +346,16 @@ Column {
         Ui.Button {
           id: saveName
           objectName: "saveThemeNameButton"
-          text: root.host.text("rename.save")
+          text: root.host.text(root.copyMode ? "copy.save" : "rename.save")
           fontFamily: root.host.themeFont
           foreground: Commons.Color.popups.text
           focusable: true
-          enabled: !root.host.busy && root.selected !== null && renameField.text.trim() !== ""
+          enabled: !root.host.busy && root.selected !== null && renameField.text.trim() !== "" && (!root.copyMode || /^[a-z0-9][a-z0-9_-]{0,119}$/.test(copySlug.text))
           onClicked: root.saveName(renameField.text.trim())
         }
         Ui.Button {
           objectName: "resetThemeNameButton"
+          visible: !root.copyMode
           text: root.host.text("rename.reset")
           fontFamily: root.host.themeFont
           foreground: Commons.Color.popups.text
@@ -299,6 +369,7 @@ Column {
           fontFamily: root.host.themeFont
           foreground: Commons.Color.popups.text
           focusable: true
+          enabled: !root.host.busy
           onClicked: { root.renameOpen = false; search.forceActiveFocus() }
         }
       }
@@ -317,75 +388,84 @@ Column {
     boundsBehavior: Flickable.StopAtBounds
     Controls.ScrollBar.vertical: Controls.ScrollBar { id: scroll; policy: Controls.ScrollBar.AsNeeded }
     Keys.onEscapePressed: search.forceActiveFocus()
-    delegate: Column {
+    delegate: Rectangle {
       id: row
       required property var modelData
+      readonly property bool applyHovered: applyButton.hot
       width: list.width - (scroll.visible ? scroll.width + Style.space(4) : 0)
-      spacing: Style.space(2)
-      Row {
+      height: rowContent.implicitHeight
+      color: row.applyHovered ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
+      Column {
+        id: rowContent
         width: parent.width
-        spacing: Style.space(3)
-        Ui.Button {
-          id: nameButton
-          anchors.verticalCenter: parent.verticalCenter
-          objectName: "selectThemeButton"
-          width: Math.max(0, row.width - favoriteButton.width - applyButton.width - updateButton.width - Style.space(9))
-          text: row.modelData.name
-          selected: root.selected !== null && root.selected.id === row.modelData.id
-          leftAlign: true
-          tooltipText: root.host.metadata(row.modelData)
-          fontFamily: root.host.themeFont
-          foreground: row.modelData.active ? Commons.Color.accent : Commons.Color.popups.text
-          focusable: true
-          onClicked: root.selectedId = row.modelData.id
+        spacing: Style.space(2)
+        Row {
+          width: parent.width
+          spacing: Style.space(3)
+          Ui.Button {
+            id: nameButton
+            anchors.verticalCenter: parent.verticalCenter
+            objectName: "selectThemeButton"
+            width: Math.max(0, row.width - favoriteButton.width - applyButton.width - updateButton.width - Style.space(9))
+            text: row.modelData.name
+            selected: root.selected !== null && root.selected.id === row.modelData.id
+            hasCursor: row.applyHovered
+            leftAlign: true
+            tooltipText: root.host.metadata(row.modelData)
+            fontFamily: root.host.themeFont
+            foreground: row.modelData.active ? Commons.Color.accent : Commons.Color.popups.text
+            focusable: true
+            onClicked: root.selectedId = row.modelData.id
+          }
+          Ui.PanelActionButton {
+            id: favoriteButton
+            anchors.verticalCenter: parent.verticalCenter
+            objectName: "favoriteThemeButton"
+            iconText: root.favoritePending(row.modelData.id) ? "…" : row.modelData.favorite ? "★" : "☆"
+            fontSize: Style.font.body * 2.25
+            size: Math.round(fontSize + Style.space(12)) | 1
+            tooltipText: root.host.text(root.favoritePending(row.modelData.id) ? "working.favorite" : "themes.favorite")
+            fontFamily: root.host.themeFont
+            foreground: Commons.Color.popups.text
+            focusable: true
+            enabled: !root.favoritePending(row.modelData.id)
+            onClicked: root.requestFavorite(row.modelData)
+          }
+          Ui.Button {
+            id: updateButton
+            anchors.verticalCenter: parent.verticalCenter
+            objectName: "updateThemeButton"
+            text: "󰚰"
+            tooltipText: root.host.updateText(row.modelData)
+            fontFamily: root.host.themeFont
+            foreground: Commons.Color.popups.text
+            focusable: true
+            enabled: !root.host.busy && row.modelData.update.canUpdate
+            visible: ["available", "ahead", "diverged", "error"].indexOf(row.modelData.update.status) !== -1
+            width: visible ? implicitWidth : 0
+            onClicked: root.host.invoke("update", row.modelData.id)
+          }
+          Ui.Button {
+            id: applyButton
+            anchors.verticalCenter: parent.verticalCenter
+            objectName: "applyThemeButton"
+            text: root.host.text(row.modelData.active ? "themes.active" : "themes.apply")
+            fontFamily: root.host.themeFont
+            foreground: Commons.Color.accent
+            focusable: true
+            enabled: !root.host.busy && !row.modelData.active
+            onClicked: { root.selectedId = row.modelData.id; root.host.invoke("apply", row.modelData.id) }
+          }
         }
-        Ui.Button {
-          id: favoriteButton
-          anchors.verticalCenter: parent.verticalCenter
-          objectName: "favoriteThemeButton"
-          text: row.modelData.favorite ? "★" : "☆"
-          fontSize: Style.font.body * 2.25
-          tooltipText: root.host.text("themes.favorite")
-          fontFamily: root.host.themeFont
-          foreground: Commons.Color.popups.text
-          focusable: true
-          enabled: !root.host.busy
-          onClicked: root.host.invoke("favorite", row.modelData.id)
+        Text {
+          width: parent.width
+          text: root.host.updateText(row.modelData)
+          textFormat: Text.PlainText
+          elide: Text.ElideRight
+          color: Qt.alpha(Commons.Color.popups.text, 0.65)
+          font.family: root.host.themeFont
+          font.pixelSize: Style.font.caption
         }
-        Ui.Button {
-          id: updateButton
-          anchors.verticalCenter: parent.verticalCenter
-          objectName: "updateThemeButton"
-          text: "󰚰"
-          tooltipText: root.host.updateText(row.modelData)
-          fontFamily: root.host.themeFont
-          foreground: Commons.Color.popups.text
-          focusable: true
-          enabled: !root.host.busy && row.modelData.update.canUpdate
-          visible: ["available", "ahead", "diverged", "error"].indexOf(row.modelData.update.status) !== -1
-          width: visible ? implicitWidth : 0
-          onClicked: root.host.invoke("update", row.modelData.id)
-        }
-        Ui.Button {
-          id: applyButton
-          anchors.verticalCenter: parent.verticalCenter
-          objectName: "applyThemeButton"
-          text: root.host.text(row.modelData.active ? "themes.active" : "themes.apply")
-          fontFamily: root.host.themeFont
-          foreground: Commons.Color.accent
-          focusable: true
-          enabled: !root.host.busy && !row.modelData.active
-          onClicked: { root.selectedId = row.modelData.id; root.host.invoke("apply", row.modelData.id) }
-        }
-      }
-      Text {
-        width: parent.width
-        text: root.host.updateText(row.modelData)
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
-        color: Qt.alpha(Commons.Color.popups.text, 0.65)
-        font.family: root.host.themeFont
-        font.pixelSize: Style.font.caption
       }
     }
     Text {

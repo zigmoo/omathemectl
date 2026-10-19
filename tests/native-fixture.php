@@ -4,6 +4,9 @@ $root=getenv('OMATHEME_TEST_ROOT')?:throw new RuntimeException('Fixture root req
 $args=array_slice($argv,1);
 file_put_contents($root.'/calls.jsonl',json_encode($args)."\n",FILE_APPEND);
 $file=$root.'/fixture.json'; $saved=json_decode(file_get_contents($file),true,512,JSON_THROW_ON_ERROR);
+if(!empty($saved['discoverHome']))foreach(glob(getenv('HOME').'/.config/omarchy/themes/*')?:[]as$directory)if(is_dir($directory)){
+    $id=basename($directory);$saved['names'][$id]=ucwords(str_replace('-',' ',$id));$saved['directories'][$id]=$directory;
+}
 if (($args[0]??'')==='open') { echo 'opened'; exit; }
 $action=$args[1]??'';
 if ($action==='list') { echo implode("\n",array_values($saved['names'])),"\n"; exit; }

@@ -9,6 +9,7 @@ Item {
   id: root
   readonly property string moduleName: "moo.omathemectl"
   readonly property string helper: decodeURIComponent(Qt.resolvedUrl("controller.php").toString().replace(/^file:\/\//, ""))
+  readonly property var helperPrefix: ["php", "-n"]
   property QtObject bar: null
   property Item anchorItem: null
   property string screenName: ""
@@ -28,7 +29,7 @@ Item {
   property string scannerStatus: ""
   property string currentTab: "themes"
   property bool working: false
-  readonly property bool busy: working || process.running
+  readonly property bool busy: working || process.running || installPanel.busy
   property bool refreshPending: false
   property string message: ""
   property bool failed: false
@@ -85,11 +86,11 @@ Item {
   }
   onBusyChanged: if (!busy && refreshPending) Qt.callLater(root.refresh)
   function invoke(action, value, argument) {
-    if (busy) return
+    if (!runtime.ready || busy) return
     working = true
     failed = false
     message = strings.t("working." + action)
-    var argv = ["php", "-n", helper, action]
+    var argv = helperPrefix.concat([helper, action])
     if (value) argv.push(value)
     if (argument !== undefined) argv.push(argument)
     process.command = argv
@@ -99,8 +100,9 @@ Item {
     target: root.moduleName
     function show(): void { root.openMenu() }
     function hide(): void { root.close() }
+    function tab(name: string): void { if (["themes", "config", "install"].indexOf(name) !== -1) root.currentTab = name }
     function status(): string {
-      return JSON.stringify({open: root.menuOpen, visible: panel.visible, busy: root.busy, tab: root.currentTab,
+      return JSON.stringify({open: root.menuOpen, visible: panel.visible, runtimeReady: runtime.ready, busy: root.busy, tab: root.currentTab,
                              active: root.active, previous: root.previous, themes: root.themes.length,
                              failed: root.failed, message: root.message})
     }
@@ -133,7 +135,7 @@ Item {
   }
   Process {
     id: currentReader
-    command: ["php", "-n", root.helper, "current"]
+    command: root.helperPrefix.concat([root.helper, "current"])
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
@@ -148,7 +150,7 @@ Item {
     interval: 4000
     repeat: true
     running: root.menuOpen
-    onTriggered: if (!root.busy && !currentReader.running) currentReader.running = true
+    onTriggered: if (runtime.ready && !root.busy && !currentReader.running) currentReader.running = true
   }
   Ui.KeyboardPanel {
     id: panel
@@ -156,13 +158,20 @@ Item {
     owner: root
     anchorItem: root.anchorItem
     open: root.menuOpen
-    focusTarget: root.currentTab === "themes" ? themesPanel.focusTarget : scanToggle
+    focusTarget: !runtime.ready ? runtime : root.currentTab === "install" ? installPanel.focusTarget : root.currentTab === "themes" ? themesPanel.focusTarget : scanToggle
     contentWidth: fittedContentWidth(Style.space(450))
     contentHeight: fittedContentHeight(Style.space(680))
     Column {
       id: frame
       anchors.fill: parent
       spacing: Style.space(10)
+      RuntimeCheck {
+        id: runtime
+        host: root
+        width: parent.width
+        visible: !ready
+        onAvailable: { if (root.menuOpen) root.refresh() }
+      }
       Row {
         id: tabs
         width: parent.width
@@ -183,17 +192,33 @@ Item {
           focusable: true
           onClicked: root.currentTab = "config"
         }
+        Ui.Button {
+          objectName: "themeInstallTabButton"
+          text: strings.t("install.tab")
+          foreground: root.currentTab === "install" ? Commons.Color.accent : Commons.Color.popups.text
+          fontFamily: root.themeFont
+          focusable: true
+          onClicked: root.currentTab = "install"
+        }
+      }
+      ThemeInstallPanel {
+        id: installPanel
+        host: root
+        width: parent.width
+        height: Math.max(0, frame.height - tabs.height - frame.spacing)
+        visible: runtime.ready && root.currentTab === "install"
+        onThemesChanged: root.refresh()
       }
       ThemePanel {
         id: themesPanel
         host: root
         width: parent.width
         height: Math.max(0, frame.height - tabs.height - status.height - frame.spacing * 2)
-        visible: root.currentTab === "themes"
+        visible: runtime.ready && root.currentTab === "themes"
       }
       Column {
         width: parent.width
-        visible: root.currentTab === "config"
+        visible: runtime.ready && root.currentTab === "config"
         spacing: Style.space(12)
         Ui.Toggle {
           id: scanToggle
@@ -219,6 +244,7 @@ Item {
       }
       Text {
         id: status
+        visible: runtime.ready && root.currentTab !== "install"
         objectName: "themeStatusText"
         width: parent.width
         text: root.message || strings.t("themes.footer")

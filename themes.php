@@ -5,6 +5,8 @@ require_once __DIR__.'/runtime.php';
 require_once __DIR__.'/sources.php';
 require_once __DIR__.'/scanner.php';
 require_once __DIR__.'/library.php';
+require_once __DIR__.'/saveas.php';
+require_once __DIR__.'/theme_marketplace.php';
 
 function currentTheme(): string { return slug(command(['omarchy','theme','current'])); }
 function themeNames(): array {
@@ -76,9 +78,12 @@ function inventory(array &$saved): array {
         $source=sourceInfo($directory,$stock);
         $theme=['id'=>$id,'name'=>$name,'directory'=>$directory,'stock'=>$stock,'overlay'=>$fallback!==null,
                 'active'=>$id===$active,'favorite'=>in_array($id,$saved['favorites'],true),'preview'=>preview($paths),'palette'=>palette($paths),
-                'source'=>$source,'sourceUrl'=>$source['sourceUrl']??'','author'=>$source['author']??'','head'=>$source['head']??'',
+                'source'=>$source,'sourceUrl'=>themeSourceUrl($directory,$source),'author'=>$source['author']??'','head'=>$source['head']??'',
                 'recent'=>$saved['recent'][$id]??''];
         $theme['nativeName']=$name;
+        $identity=themeIdentity($directory,$id);
+        $theme['defaultName']=$identity['name']??$name;
+        $theme['name']=$theme['defaultName'];
         $theme['canRename']=canRename($theme);
         $theme['renamed']=$theme['canRename'] && isset($saved['names'][$id]);
         if ($theme['renamed']) $theme['name']=$saved['names'][$id];
@@ -124,14 +129,19 @@ function execute(string $action,?string $id=null,?string $value=null): array {
         } elseif ($action==='rename') {
             if ($value===null) throw new \InvalidArgumentException('Enter a theme display name.');
             $message=renameTheme($id??'',$value,$saved);
+        } elseif ($action==='save-as') {
+            if($value===null)throw new \InvalidArgumentException('Enter the new theme name and identifier.');
+            $message=saveThemeAs($id??'',$value,$saved);
         } elseif ($action==='backgrounds') {
             $extra['gallery']=themeBackgrounds(findTheme($id,$saved));
         } elseif ($action==='background') {
             $message=openBackground(findTheme($id,$saved),$value);
         } elseif ($action==='favorite') {
-            findTheme($id,$saved);
-            if (in_array($id,$saved['favorites'],true)) $saved['favorites']=array_values(array_filter($saved['favorites'],fn($v)=>$v!==$id));
-            else $saved['favorites'][]=$id;
+            if(!validSlug($id)||!isset(themeNames()[$id]))throw new \InvalidArgumentException('Choose an installed theme. Refresh if it was removed.');
+            if($value!==null&&!in_array($value,['true','false'],true))throw new \InvalidArgumentException('Choose whether to favorite this theme.');
+            $wanted=$value!==null?$value==='true':!in_array($id,$saved['favorites'],true);
+            $saved['favorites']=array_values(array_filter($saved['favorites'],fn($v)=>$v!==$id));
+            if($wanted)$saved['favorites'][]=$id;
             persist($saved);
         } elseif ($action==='sort') {
             if (!in_array($id,['name','favorites','recent','updates'],true)) throw new \InvalidArgumentException('Unknown theme sort order.');

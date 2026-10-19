@@ -2,11 +2,17 @@
   "schemaVersion": 1,
   "id": "moo.omathemectl",
   "name": "OmaThemeCtl",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "Jason Ziegler",
-  "description": "Browse, preview, favorite, apply and safely update installed Omarchy themes from one persistent menu.",
-  "kinds": ["bar-widget", "service"],
-  "entryPoints": {"barWidget": "Widget.qml", "service": "Service.qml"},
+  "description": "Find, install, preview, favorite, save and apply Omarchy themes from one persistent menu.",
+  "kinds": [
+    "bar-widget",
+    "service"
+  ],
+  "entryPoints": {
+    "barWidget": "Widget.qml",
+    "service": "Service.qml"
+  },
   "barWidget": {
     "displayName": "OmaThemeCtl",
     "category": "Appearance",

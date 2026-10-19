@@ -2,6 +2,17 @@
 declare(strict_types=1);
 namespace OmaThemeCtl;
 
+function themeIdentity(string $directory,string $id): array {
+    $file=$directory.'/theme.json';
+    if(!is_file($file)||filesize($file)>65536)return [];
+    try{$value=json_decode(file_get_contents($file),true,32,JSON_THROW_ON_ERROR);}
+    catch(\Throwable){return [];}
+    return is_array($value)&&($value['schema']??'')==='moo.omathemectl.theme/v1'&&($value['id']??'')===$id&&validDisplayName($value['name']??null)?$value:[];
+}
+function themeSourceUrl(string $directory, ?array $source): string {
+    // Authorship belongs to the theme, not to the application that made it.
+    return $source!==null ? publicUrl($source['remote']??'') : '';
+}
 function canRename(array $theme): bool {
     return !$theme['stock'] && ($theme['source']===null || ($theme['source']['remote']??'')==='');
 }
@@ -10,7 +21,7 @@ function renameTheme(string $id, string $name, array &$saved): string {
     if (!canRename($theme)) throw new \RuntimeException('Rename is available for custom local-only themes.');
     $name=trim($name);
     if ($name!=='' && !validDisplayName($name)) throw new \InvalidArgumentException('Use a name of 1 to 80 characters without control characters.');
-    if ($name==='' || $name===$theme['nativeName']) unset($saved['names'][$id]);
+    if ($name==='' || $name===$theme['defaultName']) unset($saved['names'][$id]);
     else $saved['names'][$id]=$name;
     persist($saved);
     return $name===''?'Restored the original display name.':'Saved theme display name.';

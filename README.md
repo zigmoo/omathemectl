@@ -1,6 +1,6 @@
 # OmaThemeCtl
 
-Browse, preview, favorite, apply and update installed Omarchy themes from one persistent bar menu.
+Find, install, preview, favorite, save, apply and update Omarchy themes from one persistent bar menu.
 
 OmaThemeCtl uses QML for its Quickshell interface and plain PHP CLI for theme and Git operations. Run the helper with `php -n`: no Composer packages, optional PHP extensions, generated models or build step are required.
 
@@ -8,13 +8,13 @@ OmaThemeCtl uses QML for its Quickshell interface and plain PHP CLI for theme an
 
 Click the palette icon beside OmaPlugCtl.
 
-- Type a theme name or author to filter installed themes immediately.
+- Type a theme name or author to filter installed themes immediately. The × inside a nonempty search field clears it and keeps keyboard focus there; Install search uses the same control.
 - Select a name to preview its local image and color palette. Selection leaves the desktop unchanged.
 - Click Apply to switch through `omarchy theme set`. Active state changes only after native readback confirms it.
 - Click Previous to return to the last installed theme. Theme changes made elsewhere are observed while the menu is open.
-- Star favorites, filter to favorites, or cycle sorting between name, favorites, recently used and pending updates.
+- Star favorites, filter to favorites, or cycle sorting between name, favorites, recently used and pending updates. A star click made during refresh is queued once and shows progress; its final state appears after storage confirmation. The fixed-size target stays stable, and confirmed changes remain visible after sorting.
 - Read author, exact checkout revision and original palette commit information in the selected theme details. Shallow history is identified as the earliest available commit.
-- Open Source or Folder for the selected theme.
+- Hover the small information icon for **About <theme name>**; click it to open that theme’s original repository in your browser. Themes without a repository have no information link. Hovering Apply highlights its whole row and name.
 
 Opening, searching and refreshing the menu use local data. Check updates explicitly fetches independent theme repositories; it does not change their working files. Update acts on one theme.
 
@@ -22,11 +22,27 @@ Stock themes are updated with Omarchy. Symlinked themes and themes inside anothe
 
 ## Local display names and backgrounds
 
-Select a custom local-only theme, such as Aether, and click Rename. Save name persists its display name in OmaThemeCtl; Reset name restores the original. Names may contain up to 80 Unicode characters. The native theme ID, managed symlink and files retain their existing names, so favorites, history, Apply/Previous and external theme tools continue to work. Stock themes and themes with an upstream repository do not offer Rename. Search accepts both the original and custom names.
+Select a custom local-only theme, such as one you made with Aether, and click Rename. Save name persists its display name in OmaThemeCtl; Reset name restores the original. Names may contain up to 80 Unicode characters. The native theme ID, managed symlink and files retain their existing names, so favorites, history, Apply/Previous and external theme tools continue to work. Stock themes and themes with an upstream repository do not offer Rename. Search accepts both the original and custom names.
 
 Select any theme and click Backgrounds to browse thumbnails. Select an image to preview it above the gallery, or Open full size to launch its normal image viewer. Browsing does not change the active theme or desktop background. Back to themes returns to the installed-theme list; Refresh reloads an open gallery.
 
 The gallery includes the theme's own backgrounds, additional user images from `~/.config/omarchy/backgrounds/<theme-id>/`, and inherited stock images for an overlay. Additional images coexist with same-named theme images. Overlay files replace same-named stock files. Symlinks to the same image are deduplicated. Images must have a PNG, JPEG or WebP signature and be at most 16 MiB. Up to 256 images from 3,000 directory entries are listed; a notice identifies truncation. Galleries load on demand, keeping initial discovery local and bounded.
+
+## Save an independent theme
+
+For a custom local-only theme, **Save As…** asks for a display name and a new theme folder identifier. **Save copy** creates `~/.config/omarchy/themes/<identifier>` as an independent Git repository with a fresh `master` branch, one initial commit, no inherited remote or history and a clean working tree. Git needs your normal author identity configured. Existing themes and the active desktop are preserved; the saved copy is selected and can be applied separately.
+
+Theme identity metadata, explicit name assignments, README titles, native Apply command examples and known theme paths are updated in bounded text files. Binary images are copied unchanged. Credits to authoring tools such as Aether are retained: a theme made by you using Aether belongs to you, not to the tool’s repository. Managed links are copied into regular files, never renamed in place. The copy includes overlay defaults, rejects recursive or special files, and is limited to 10,000 files and 256 MiB; text rewriting is bounded to 2 MiB per file. Existing destination folders are never replaced.
+
+## Install themes
+
+The third tab, **Install**, loads the community directory at [omarchy.org/themes](https://omarchy.org/themes/). Search names and authors immediately using the saved catalog. The first visit and explicit Refresh may download the list; typing never contacts a server. Failed refreshes retain the previous list with a warning. These are community-listed themes, not a claim of snapshot verification.
+
+**Install from URL…** accepts an HTTPS Git repository URL even when the theme has no community listing. Paste the repository root, then click Install. The folder name comes from the repository name, with `omarchy-` and `-theme` removed. Credentials, query parameters, transport helpers, invalid identifiers and existing destinations are rejected. Direct installation remains available when the catalog cannot load.
+
+Install stages a Git clone with hooks disabled, confirms a palette and commit, applies the Config scan preference, and moves it into place without overwriting any theme. It confirms native discovery and leaves the current desktop unchanged. **Apply** is a separate action, confirmed through native theme readback. This preserves existing files and keeps installation separate from applying a theme.
+
+Omarchy also documents a newer [theme registry](https://github.com/omacom/omarchy-theme-registry) and marketplace. Taha confirmed in the Omarchy Discord on October 18, 2026 that the extra themes page is deprecated and the new marketplace is being prepared for launch. The new marketplace hostname was not resolvable from the development machine on October 19; this version uses the reachable old directory alongside direct URL installation. The registry’s separate committed snapshot is not silently treated as a current live catalog.
 
 ## Updating themes
 
@@ -34,11 +50,11 @@ An independently cloned theme needs a branch tracking origin, with an HTTPS remo
 
 Updating the active theme reapplies it through Omarchy after confirming the source revision.
 
-ClamAV scanning is enabled by default. Install `clamscan` and current signatures, or switch scanning off in Config. The scanner stages every Git blob at the fetched commit, including export-ignored files and symlink text, without following repository paths. Incomplete scans and detections stop the update. Git submodules, LFS pointers and snapshots exceeding 10,000 files or 32 MiB of tracked file content cannot pass the complete scan. Source checks do not require ClamAV.
+ClamAV scanning of new installs and updates is enabled by default. Install `clamscan` and current signatures, or switch scanning off in Config. The scanner stages every Git blob at the fetched commit, including export-ignored files and symlink text, without following repository paths. Incomplete scans and detections stop the update. Git submodules, LFS pointers and snapshots exceeding 10,000 files or 32 MiB of tracked file content cannot pass the complete scan. Source checks do not require ClamAV.
 
 ## Install a local checkout
 
-Requires an Omarchy release with the Quickshell plugin API, PHP 8.1 or newer, Git and xdg-open. From this checkout:
+Requires an Omarchy release with the Quickshell plugin API, PHP 8.1 or newer, Git, curl and xdg-open. If PHP is missing, the menu shows Install PHP before trying any helper. That explicit action opens a terminal for `omarchy pkg add php`, then probes the CLI and retries; it requests no silent package installation. You can also install PHP before adding the plugin with `omarchy pkg add php`. From this checkout:
 
 ```bash
 omarchy plugin validate "$PWD"
@@ -77,8 +93,8 @@ php -n -l controller.php
 php -n tests/run.php /path/to/task-scratch
 ```
 
-The standalone PHP suite creates isolated repositories and native-command fixtures. It covers confirmed apply/previous state, persisted favorites, malformed inputs, metadata, fast forwards, local changes and commits, ignored-file preservation, scan coverage and failure, and command limits. Its ClamAV adapter is a fixture, not a real engine test.
+The standalone PHP suite creates isolated repositories and native-command fixtures. It covers confirmed apply/previous state, persisted favorites, malformed inputs, metadata, fast forwards, local changes and commits, ignored-file preservation, scan coverage and failure, and command limits. It also covers fresh independent Save As repositories, identity/path rewrites, collisions, managed links, catalog parsing, install-versus-apply and direct URL installation without catalog membership. Its ClamAV adapter is a fixture, not a real engine test.
 
-`tests/ThemePanelTest.qml` runs in a Quickshell/QtTest harness with the current Omarchy Commons and Ui modules, this checkout's ThemePanel, BackgroundBrowser and i18n directory. It exercises pointer actions, Unicode search, confirmed state, literal untrusted text, confirmed local renaming/reset, background preview/open actions and layout. Run Qt 6 qmllint with those modules on the import path.
+`tests/ThemePanelTest.qml` runs in a Quickshell/QtTest harness with the current Omarchy Commons and Ui modules, this checkout's ThemePanel, BackgroundBrowser and i18n directory. It exercises pointer actions, Unicode search, confirmed state, literal untrusted text, confirmed local renaming/reset, background preview/open actions and layout. The ThemeInstallPanel QtTest checks catalog filtering, separate confirmed Install/Apply, About, refresh and direct URL installation without a loaded catalog. RuntimeCheck tests the missing-PHP installation action through a fixture, without installing packages. Run Qt 6 qmllint with those modules on the import path.
 
 Copyright 2026 Jason Benjamin Ziegler Sr. Licensed under Apache-2.0.

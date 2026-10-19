@@ -23,6 +23,8 @@ ShellRoot {
       property bool busy: false
       property bool closed: false
       property bool failed: false
+      property string message: ""
+      property bool ignoreFavoriteWrites: false
       property var gallery: null
       property string action: ""
       property string value: ""
@@ -41,6 +43,7 @@ ShellRoot {
       function refresh() { invoke("list", "") }
       function invoke(nextAction, nextValue, nextArgument) {
         if (busy) return
+        failed = false
         action = nextAction
         value = nextValue
         argument = nextArgument === undefined ? "" : nextArgument
@@ -68,7 +71,7 @@ ShellRoot {
           testHost.themes = testHost.themes.map(function(theme) {
             var next = Object.assign({},theme)
             next.active = next.id === testHost.active
-            if (testHost.action === "favorite" && next.id === testHost.value) next.favorite = !next.favorite
+            if (testHost.action === "favorite" && next.id === testHost.value && !testHost.ignoreFavoriteWrites) next.favorite = testHost.argument === "true"
             if (testHost.action === "check" && next.id === "beta") next.update = {status:"available",canUpdate:true}
             if (testHost.action === "update" && next.id === "beta") next.update = {status:"current",canUpdate:false}
             if (testHost.action === "rename" && next.id === testHost.value) {
@@ -78,6 +81,11 @@ ShellRoot {
             }
             return next
           })
+          if (testHost.sortOrder === "favorites") testHost.themes = testHost.themes.slice().sort(function(a,b) { return Number(b.favorite)-Number(a.favorite) || a.name.localeCompare(b.name) })
+          if (testHost.action === "save-as") {
+            var identity = JSON.parse(testHost.argument)
+            testHost.themes = testHost.themes.concat([Object.assign({},testHost.themes.filter(function(theme) { return theme.id === testHost.value })[0],{id:identity.id,name:identity.name,searchText:identity.id+" "+identity.name,active:false,favorite:false})])
+          }
           testHost.busy = false
         }
       }
@@ -104,6 +112,15 @@ ShellRoot {
         compare(panel.selectedId,"beta")
         compare(testHost.active,"alpha")
       }
+      function test_01b_apply_hover_identifies_the_whole_row() {
+        var target=row(1)
+        mouseMove(findChild(target,"applyThemeButton"),5,5)
+        tryCompare(target,"applyHovered",true,1000)
+        verify(findChild(target,"selectThemeButton").hasCursor)
+        compare(testHost.active,"alpha")
+        mouseMove(panel.focusTarget,5,5)
+        tryCompare(target,"applyHovered",false,1000)
+      }
       function test_02_unicode_typeahead_and_empty_favorites() {
         panel.focusTarget.text="élodie";compare(panel.results.length,1);compare(panel.results[0].id,"beta")
         mouseClick(findChild(panel,"favoritesOnlyButton"));compare(panel.results.length,0)
@@ -124,12 +141,11 @@ ShellRoot {
         mouseClick(findChild(panel,"previousThemeButton"));verify(testHost.busy);compare(testHost.active,"beta")
         tryCompare(testHost,"busy",false,2000);compare(testHost.active,"alpha")
       }
-      function test_05_source_folder_and_sort_are_explicit() {
+      function test_05_about_icon_and_sort_are_explicit() {
         panel.selectedId="beta"
         mouseClick(findChild(panel,"themeSourceButton"));compare(testHost.action,"source");compare(testHost.value,"beta")
         tryCompare(testHost,"busy",false,2000)
-        mouseClick(findChild(panel,"themeFolderButton"));compare(testHost.action,"folder")
-        tryCompare(testHost,"busy",false,2000)
+        compare(findChild(panel,"themeSourceButton").tooltipText,"About Beta")
         mouseClick(findChild(panel,"themeSortButton"));compare(testHost.sortOrder,"name")
         tryCompare(testHost,"busy",false,2000);compare(testHost.sortOrder,"favorites")
       }
@@ -146,6 +162,7 @@ ShellRoot {
         var metadata=findChild(panel,"themeSourceMetadata")
         verify(metadata.text.indexOf("<img")!==-1);compare(metadata.textFormat,Text.PlainText)
         verify(!findChild(panel,"themePreviewImage").visible)
+        verify(!findChild(panel,"themeSourceButton").visible)
         verify(list().height>200)
         grabImage(panel).save(Qt.resolvedUrl("theme-panel-test.png").toString().replace(/^file:\/\//,""))
       }
@@ -181,6 +198,49 @@ ShellRoot {
         var browser=findChild(panel,"themeBackgroundBrowser");compare(browser.images.length,0)
         verify(!findChild(browser,"openBackgroundImageButton").enabled)
         panel.selectedId="alpha";verify(!panel.galleryOpen);compare(browser.images.length,0)
+      }
+      function test_11_save_as_waits_for_copy_and_selects_without_apply() {
+        panel.selectedId="beta";mouseClick(findChild(panel,"saveThemeAsButton"));verify(panel.copyMode);verify(panel.renameOpen)
+        findChild(panel,"themeRenameField").text="My Own Theme"
+        findChild(panel,"savedThemeIdentifierField").text="my-own-theme"
+        wait(50)
+        var active=testHost.active
+        mouseClick(findChild(panel,"saveThemeNameButton"));verify(testHost.busy);compare(panel.selectedId,"beta")
+        compare(testHost.action,"save-as");compare(JSON.parse(testHost.argument).id,"my-own-theme")
+        tryCompare(testHost,"busy",false,2000);compare(panel.selectedId,"my-own-theme");compare(testHost.active,active);verify(!panel.renameOpen)
+      }
+      function test_12_clear_icon_is_inside_search_and_keeps_focus() {
+        panel.focusTarget.text="beta";wait(40)
+        var clear=findChild(panel.focusTarget,"clearSearchButton");verify(clear.visible)
+        verify(clear.x + clear.width <= panel.focusTarget.width)
+        mouseClick(clear);compare(panel.focusTarget.text,"");verify(panel.focusTarget.activeFocus);verify(!clear.visible)
+      }
+      function test_13_favorite_click_during_refresh_is_queued_once() {
+        panel.focusTarget.text="beta";wait(40)
+        var previous=panel.results[0].favorite
+        testHost.invoke("list","")
+        var button=findChild(row(0),"favoriteThemeButton");verify(button.enabled)
+        mouseClick(button);verify(panel.favoritePending("beta"));compare(panel.results[0].favorite,previous)
+        compare(button.iconText,"…");verify(!button.enabled)
+        tryVerify(function() { return !panel.favoritePending("beta") },3000)
+        compare(panel.results[0].favorite,!previous);compare(testHost.action,"favorite");compare(testHost.argument,previous?"false":"true")
+      }
+      function test_14_favorite_hit_area_is_stable_and_sorted_result_stays_visible() {
+        panel.focusTarget.text="beta";wait(40)
+        var button=findChild(row(0),"favoriteThemeButton"),width=button.width,previous=panel.results[0].favorite
+        mouseClick(button);compare(button.width,width)
+        tryVerify(function() { return !panel.favoritePending("beta") },3000)
+        compare(findChild(row(0),"favoriteThemeButton").width,width);compare(panel.results[0].favorite,!previous)
+        verify(!testHost.failed)
+      }
+      function test_15_failed_favorite_readback_keeps_confirmed_star() {
+        panel.focusTarget.text="beta";wait(40)
+        var previous=panel.results[0].favorite;testHost.ignoreFavoriteWrites=true
+        mouseClick(findChild(row(0),"favoriteThemeButton"))
+        tryVerify(function() { return !panel.favoritePending("beta") },3000)
+        compare(panel.results[0].favorite,previous);verify(testHost.failed)
+        compare(testHost.message,"The favorite was not confirmed. Try again.")
+        testHost.ignoreFavoriteWrites=false
       }
       function cleanup() { console.log("THEME TEST",qtest_results.functionName,qtest_results.failed) }
       function cleanupTestCase() { console.log("THEME UI FAIL COUNT",qtest_results.failCount);Qt.quit() }
