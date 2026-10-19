@@ -163,6 +163,7 @@ Item {
     contentHeight: fittedContentHeight(Style.space(680))
     Column {
       id: frame
+      objectName: "managerFrame"
       anchors.fill: parent
       spacing: Style.space(10)
       RuntimeCheck {
@@ -203,6 +204,7 @@ Item {
       }
       ThemeInstallPanel {
         id: installPanel
+        objectName: "themeInstallPanel"
         host: root
         width: parent.width
         height: Math.max(0, frame.height - tabs.height - frame.spacing)
@@ -211,6 +213,7 @@ Item {
       }
       ThemePanel {
         id: themesPanel
+        objectName: "managerThemePanel"
         host: root
         width: parent.width
         height: Math.max(0, frame.height - tabs.height - status.height - frame.spacing * 2)

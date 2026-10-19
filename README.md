@@ -4,15 +4,21 @@ Find, install, preview, favorite, save, apply and update Omarchy themes from one
 
 OmaThemeCtl uses QML for its Quickshell interface and plain PHP CLI for theme and Git operations. Run the helper with `php -n`: no Composer packages, optional PHP extensions, generated models or build step are required.
 
+<img src="docs/assets/themes.png" alt="OmaThemeCtl with Amber Console selected, showing its background preview, orange palette, author, Git revision and theme list" width="420">
+
+[Amber Console](https://github.com/zigmoo/omarchy-amber-console-theme) selected for preview. Selection leaves the active desktop unchanged.
+
 ## Install
 
-Requires Omarchy’s Quickshell shell and plugin commands, Git, curl, xdg-open and PHP 8.1 or newer. Install the runtime and ClamAV, download its signatures, then add OmaThemeCtl:
+Requires Omarchy’s Quickshell shell with `Commons.Translations` and plugin commands, Git, curl, xdg-open and PHP 8.1 or newer. Install the runtime and ClamAV, download its signatures, then add OmaThemeCtl:
 
 ```bash
 omarchy pkg add php clamav
 sudo freshclam
 omarchy plugin add https://github.com/zigmoo/omathemectl.git --enable
 ```
+
+The shell must provide `Commons.Translations`, available in the current Omarchy development shell. Packaged Omarchy 4.0.5 does not include that API.
 
 The palette icon opens the menu. If PHP is missing, the menu offers an explicit Install PHP action. Theme installations and updates are scanned by default; existing compatible ClamAV engines and signatures, including OmaPlugCtl’s portable installation, are discovered automatically. Config shows scanner readiness.
 
@@ -102,7 +108,7 @@ The identical-command comparison replays the same 38 Omarchy and 181 Git command
 
 ## Description for Agents
 
-OmaThemeCtl manages Omarchy themes from a persistent bar menu. Search installed themes or the community catalog, install themes from HTTPS repository URLs, preview palettes and backgrounds, star favorites, apply a theme or return to the previous one. Rename custom local-only themes for display, or use Save As to create an independent theme with fresh Git history while preserving the original. Open a theme’s source through its About icon, check independent repositories for updates and apply fast-forward updates with local ClamAV scanning enabled by default. Install and Apply remain separate actions; existing files, local edits and managed theme links are preserved.
+Find your next Omarchy look. Preview theme colors and backgrounds, star the ones you love, and switch with Apply; Previous brings you back. Browse community themes or install directly from a repository URL. Give your own local theme a new display name, or use Save As to create an independent copy with fresh Git history. Follow About to the original project and update independent themes with local ClamAV scanning and protection for your edits. One bar menu takes you from discovery to a desktop that feels like yours.
 
 ## Development checks
 
