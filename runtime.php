@@ -32,7 +32,7 @@ function withLock(callable $work, string $name = 'settings.lock'): mixed {
     try { return $work(); } finally { flock($lock, LOCK_UN); fclose($lock); }
 }
 /** Run argv directly, drain both pipes, bound output and enforce a deadline. */
-function run(array $argv, int $timeout = 25, string $input = '', int $limit = 8 * 1024 * 1024): string {
+function run(array $argv, int $timeout = 25, string $input = '', int $limit = 8 * 1024 * 1024, ?array $environment = null): string {
     $temporary = null;
     if ($input !== '') {
         ensureDirectory(stateRoot());
@@ -40,7 +40,7 @@ function run(array $argv, int $timeout = 25, string $input = '', int $limit = 8 
         if (file_put_contents($temporary, $input) === false) throw new \RuntimeException('Could not stage command input.');
     }
     $pipes = [];
-    $process = proc_open($argv, [0 => ['file', $temporary ?? '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    $process = proc_open($argv, [0 => ['file', $temporary ?? '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $environment);
     if (!is_resource($process)) {
         if ($temporary !== null) @unlink($temporary);
         throw new \RuntimeException('Could not start the requested command.');

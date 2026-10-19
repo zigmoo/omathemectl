@@ -22,7 +22,13 @@ function fixture(array $extra=[]): array {
     $saved=['names'=>['alpha'=>'Alpha','beta'=>'Beta'],'directories'=>['alpha'=>$base.'/omarchy/themes/alpha','beta'=>$base.'/omarchy/themes/beta'],'active'=>'alpha',...$extra];
     file_put_contents($base.'/fixture.json',json_encode($saved));return $saved;
 }
-function resetState(): void { global $base,$originalHome;putenv('HOME='.$originalHome);putenv('XDG_STATE_HOME='.$base.'/state-'.bin2hex(random_bytes(4)));fixture(); }
+function resetState(): void {
+    global $base,$originalHome;
+    putenv('HOME='.$originalHome);putenv('XDG_STATE_HOME='.$base.'/state-'.bin2hex(random_bytes(4)));
+    putenv('XDG_DATA_HOME='.$base.'/data-'.bin2hex(random_bytes(4)));
+    $database=stateRoot().'/clamav';mkdir($database,0700,true);file_put_contents($database.'/daily.cvd','fixture signatures');
+    fixture();
+}
 function localFixture(string $name): string {
     global $base;
     $path=$base.'/'.$name;mkdir($path);file_put_contents($path.'/colors.toml',"accent = \"#112233\"\n");
@@ -214,6 +220,48 @@ $tests['scanner sees export-ignored blobs and does not follow symlinks']=functio
     git($path,['add','.']);git($path,['commit','-m','DIL-3001: Complete scan fixture']);scanCommit($path,git($path,['rev-parse','HEAD']));
     $bodies=json_decode(file_get_contents($base.'/scan-result.json'),true);check(in_array('hidden scan payload',$bodies,true));check(!in_array('must not follow',$bodies,true));
 };
+$tests['scanner selects native engine with an explicit theme signature database']=function() {
+    global $base;
+    $scanner=OmaThemeCtl\scannerConfig();eq($scanner['binary'],$base.'/bin/clamscan');
+    eq($scanner['database'],stateRoot().'/clamav');eq($scanner['environment'],null);
+    eq(OmaThemeCtl\scannerStatus(),'ClamAV ready');
+    $path=repo('native-scanner');scanCommit($path,git($path,['rev-parse','HEAD']));
+    $call=json_decode(file_get_contents($base.'/scan-call.json'),true);
+    eq($call['database'],$scanner['database']);
+};
+$tests['scanner reuses portable OmaPlugCtl engine and signatures without plugin code']=function() {
+    global $base;
+    $path=repo('portable-scanner');$root=getenv('XDG_DATA_HOME').'/omaplugctl/scanner';mkdir($root.'/usr/bin',0700,true);
+    copy($base.'/bin/clamscan',$root.'/usr/bin/clamscan');chmod($root.'/usr/bin/clamscan',0700);
+    $database=dirname(stateRoot()).'/omaplugctl/clamav';mkdir($database,0700,true);file_put_contents($database.'/daily.cld','fixture signatures');
+    unlink(stateRoot().'/clamav/daily.cvd');
+    $originalPath=getenv('PATH');putenv('PATH='.$base.'/no-executables');
+    try {
+        $scanner=OmaThemeCtl\scannerConfig();eq($scanner['binary'],$root.'/usr/bin/clamscan');eq($scanner['database'],$database);
+        // Scan still needs Git; expose it without exposing the native scanner.
+        mkdir($base.'/no-executables',0700);symlink($base.'/bin/git',$base.'/no-executables/git');
+        scanCommit($path,git($path,['rev-parse','HEAD']),'install');
+        $call=json_decode(file_get_contents($base.'/scan-call.json'),true);
+        eq($call['database'],$database);eq($call['libraryPath'],$root.'/usr/lib');eq($call['certificates'],$root.'/etc/clamav/certs');
+    } finally { putenv('PATH='.$originalPath); }
+};
+$tests['missing scanner fails before cloning with scanning still enabled']=function() {
+    global $base;
+    putenv('HOME='.$base.'/missing-scanner-home');mkdir(getenv('HOME'),0700,true);
+    mkdir($base.'/missing-bin',0700);symlink($base.'/bin/omarchy',$base.'/missing-bin/omarchy');
+    $originalPath=getenv('PATH');putenv('PATH='.$base.'/missing-bin');
+    try {
+        rejects(fn()=>OmaThemeCtl\scannerConfig(),'Install ClamAV');
+        rejects(fn()=>OmaThemeCtl\installCatalogTheme(['themeId'=>'missing-scanner','name'=>'Missing scanner','repo'=>'https://github.com/example/missing']),'Install ClamAV');
+        check(settings()['scan']);check(str_contains(OmaThemeCtl\scannerStatus(),'Install ClamAV'));
+        eq(glob(getenv('HOME').'/.config/omarchy/.omathemectl-install-*'),[]);
+    } finally { putenv('PATH='.$originalPath); }
+};
+$tests['installation scanner errors name the installation and preserve its source']=function() {
+    $path=repo('install-scan-error');file_put_contents($path.'/detected.txt','EICAR-FIXTURE');git($path,['add','.']);git($path,['commit','-m','DIL-3018: Rejected scan fixture']);
+    $before=git($path,['rev-parse','HEAD']);rejects(fn()=>scanCommit($path,$before,'install'),'installation stopped');
+    eq(git($path,['rev-parse','HEAD']),$before);
+};
 $tests['scanner failure leaves Git source untouched']=function() {
     [$path,$before,$tip]=updateFixture('scan-failure');
     // Point the simulated remote at a third commit the fixture scanner rejects.
@@ -280,6 +328,27 @@ $tests['explicit favorite requests are idempotent and storage confirmed']=functi
     execute('favorite','beta','true');execute('favorite','beta','true');eq(settings()['favorites'],['beta']);
     execute('favorite','beta','false');execute('favorite','beta','false');eq(settings()['favorites'],[]);
     rejects(fn()=>execute('favorite','beta','maybe'),'whether to favorite');eq(settings()['favorites'],[]);
+};
+$tests['legacy theme installation uses native palette conversion without altering the clone']=function(){
+    global $base;
+    $path=repo('legacy-upstream');unlink($path.'/colors.toml');file_put_contents($path.'/alacritty.toml',"# LEGACY-FIXTURE\n[colors.normal]\nblack = '#112233'\n");
+    git($path,['add','-A']);git($path,['commit','-m','DIL-3018: Legacy palette fixture']);
+    putenv('OMATHEME_TEST_CLONE_REMOTE='.$path);putenv('HOME='.$base.'/legacy-home');mkdir(getenv('HOME'),0700,true);
+    $native=fixture();$native['discoverHome']=true;fixture($native);
+    $result=OmaThemeCtl\themeUrlAction('install-url','https://github.com/example/omarchy-legacy-theme');
+    $installed=getenv('HOME').'/.config/omarchy/themes/legacy';
+    eq($result['installedTheme']['id'],'legacy');check(settings()['scan']);eq(currentTheme(),'alpha');
+    check(!file_exists($installed.'/colors.toml'));eq(git($installed,['status','--porcelain']),'');
+    eq(glob(stateRoot().'/palette-*'),[]);
+    $bodies=json_decode(file_get_contents($base.'/scan-result.json'),true);check(in_array(file_get_contents($path.'/alacritty.toml'),$bodies,true));
+};
+$tests['legacy palette validation rejects symlinks invalid and oversized input']=function(){
+    global $base;
+    $path=$base.'/invalid-legacy';mkdir($path);symlink($base.'/external-secret',$path.'/alacritty.toml');
+    check(!OmaThemeCtl\installPaletteSupported($path));unlink($path.'/alacritty.toml');
+    file_put_contents($path.'/alacritty.toml','not a palette');check(!OmaThemeCtl\installPaletteSupported($path));
+    file_put_contents($path.'/alacritty.toml',str_repeat('x',65537));check(!OmaThemeCtl\installPaletteSupported($path));
+    eq(glob(stateRoot().'/palette-*'),[]);
 };
 $passed=0;$failed=0;
 foreach ($tests as $name=>$test) {

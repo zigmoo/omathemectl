@@ -9,6 +9,11 @@ if(!empty($saved['discoverHome']))foreach(glob(getenv('HOME').'/.config/omarchy/
 }
 if (($args[0]??'')==='open') { echo 'opened'; exit; }
 $action=$args[1]??'';
+if ($action==='colors-from-alacritty') {
+    $directory=$args[2]??'';
+    if (str_contains(file_get_contents($directory.'/alacritty.toml'),'LEGACY-FIXTURE')) file_put_contents($directory.'/colors.toml',"background = '#112233'\nforeground = '#ffffff'\naccent = '#abcdef'\n");
+    exit;
+}
 if ($action==='list') { echo implode("\n",array_values($saved['names'])),"\n"; exit; }
 if ($action==='current') { echo $saved['names'][$saved['active']],"\n"; exit; }
 if ($action==='dir') { echo $saved['directories'][$args[2]]??'',"\n"; exit; }

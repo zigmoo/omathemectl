@@ -61,17 +61,31 @@ function themeCatalogEntry(?string $key): array {
     [$catalog]=loadThemeCatalog();foreach($catalog['entries']as$row)if($row['id']===$key)return $row;
     throw new \InvalidArgumentException('This theme is no longer in the catalog. Refresh and try again.');
 }
+/** Let Omarchy validate legacy palettes in private scratch, leaving Git clean. */
+function installPaletteSupported(string $directory): bool {
+    if (is_link($directory.'/colors.toml')) return false;
+    if (is_file($directory.'/colors.toml')) return (bool)palette([$directory]);
+    $legacy=$directory.'/alacritty.toml';
+    if (!is_file($legacy)||is_link($legacy)||filesize($legacy)>65536) return false;
+    $scratch=stateRoot().'/palette-'.bin2hex(random_bytes(10));ensureDirectory($scratch);
+    try {
+        if (!copy($legacy,$scratch.'/alacritty.toml')) throw new \RuntimeException('Could not validate the theme palette.');
+        command(['omarchy','theme','colors-from-alacritty',$scratch]);
+        return (bool)palette([$scratch]);
+    } finally { removeStagingTree($scratch); }
+}
 function installCatalogTheme(array $entry): string {
     $id=$entry['themeId'];if(isset(themeNames()[$id]))throw new \RuntimeException('A theme with that identifier is already installed. Your files were preserved.');
     $parent=home().'/.config/omarchy';ensureDirectory($parent.'/themes');$destination=$parent.'/themes/'.$id;
     if(file_exists($destination)||is_link($destination))throw new \RuntimeException('The theme folder already exists. Your files were preserved.');
+    $saved=settings();if($saved['scan'])scannerConfig();
     $stage=$parent.'/.omathemectl-install-'.bin2hex(random_bytes(10));
     try{
         command(['omarchy-git-url-check',$entry['repo']]);
         command(['git','-c','core.hooksPath=/dev/null','-c','protocol.ext.allow=never','clone','--',$entry['repo'],$stage],180);
-        if(!is_file($stage.'/colors.toml')||!palette([$stage]))throw new \RuntimeException('The repository does not contain a supported theme palette.');
-        $head=git($stage,['rev-parse','HEAD']);$saved=settings();
-        if($saved['scan'])scanCommit($stage,$head);
+        if(!installPaletteSupported($stage))throw new \RuntimeException('The repository does not contain a supported theme palette (colors.toml or a legacy Alacritty palette).');
+        $head=git($stage,['rev-parse','HEAD']);
+        if($saved['scan'])scanCommit($stage,$head,'install');
         command(['mv','--no-clobber','--no-copy','-T','--',$stage,$destination]);
         if(is_dir($stage)||!is_dir($destination)||git($destination,['rev-parse','HEAD'])!==$head)throw new \RuntimeException('Could not confirm installation. Existing themes were preserved.');
         if(!isset(themeNames()[$id]))throw new \RuntimeException('The theme was saved but native discovery did not confirm it. Refresh before applying.');

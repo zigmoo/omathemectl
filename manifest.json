@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "moo.omathemectl",
   "name": "OmaThemeCtl",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "Jason Ziegler",
   "description": "Find, install, preview, favorite, save and apply Omarchy themes from one persistent menu.",
   "kinds": [
