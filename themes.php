@@ -4,6 +4,7 @@ namespace OmaThemeCtl;
 require_once __DIR__.'/runtime.php';
 require_once __DIR__.'/sources.php';
 require_once __DIR__.'/scanner.php';
+require_once __DIR__.'/library.php';
 
 function currentTheme(): string { return slug(command(['omarchy','theme','current'])); }
 function themeNames(): array {
@@ -77,8 +78,12 @@ function inventory(array &$saved): array {
                 'active'=>$id===$active,'favorite'=>in_array($id,$saved['favorites'],true),'preview'=>preview($paths),'palette'=>palette($paths),
                 'source'=>$source,'sourceUrl'=>$source['sourceUrl']??'','author'=>$source['author']??'','head'=>$source['head']??'',
                 'recent'=>$saved['recent'][$id]??''];
+        $theme['nativeName']=$name;
+        $theme['canRename']=canRename($theme);
+        $theme['renamed']=$theme['canRename'] && isset($saved['names'][$id]);
+        if ($theme['renamed']) $theme['name']=$saved['names'][$id];
         $theme['update']=cachedUpdate($theme,$cache);
-        $theme['searchText']=strtolower(implode(' ',[$id,$name,$theme['author'],$stock?'stock':'local']));
+        $theme['searchText']=strtolower(implode(' ',[$id,$name,$theme['name'],$theme['author'],$stock?'stock':'local']));
         $themes[]=$theme;
     }
     usort($themes,function($a,$b) use ($saved) {
@@ -91,6 +96,7 @@ function inventory(array &$saved): array {
         return $primary?:strcasecmp($a['name'],$b['name']);
     });
     $previous=$saved['previous']; if (!isset($names[$previous]) || $previous===$active) $previous='';
+    foreach ($themes as $theme) $names[$theme['id']]=$theme['name'];
     return ['themes'=>$themes,'active'=>$active,'previous'=>$previous,'previousName'=>$names[$previous]??'',
             'sort'=>$saved['sort'],'scan'=>$saved['scan'],'scannerStatus'=>scannerStatus()];
 }
@@ -107,14 +113,21 @@ function applyTheme(string $id,array &$saved): string {
     $saved['previous']=$before; $saved['lastObserved']=$id; $saved['recent'][$id]=gmdate('c'); persist($saved);
     return 'Applied '.$theme['name'].'.';
 }
-function execute(string $action,?string $id=null): array {
-    return withLock(function() use ($action,$id) {
-        $saved=settings(); $message='';
+function execute(string $action,?string $id=null,?string $value=null): array {
+    return withLock(function() use ($action,$id,$value) {
+        $saved=settings(); $message=''; $extra=[];
         if ($action==='apply') $message=applyTheme($id??'',$saved);
         elseif ($action==='previous') {
             $observed=inventory($saved);
             if ($observed['previous']==='') throw new \RuntimeException('No previous installed theme is available yet.');
             $message=applyTheme($observed['previous'],$saved);
+        } elseif ($action==='rename') {
+            if ($value===null) throw new \InvalidArgumentException('Enter a theme display name.');
+            $message=renameTheme($id??'',$value,$saved);
+        } elseif ($action==='backgrounds') {
+            $extra['gallery']=themeBackgrounds(findTheme($id,$saved));
+        } elseif ($action==='background') {
+            $message=openBackground(findTheme($id,$saved),$value);
         } elseif ($action==='favorite') {
             findTheme($id,$saved);
             if (in_array($id,$saved['favorites'],true)) $saved['favorites']=array_values(array_filter($saved['favorites'],fn($v)=>$v!==$id));
@@ -139,7 +152,7 @@ function execute(string $action,?string $id=null): array {
             if ($destination==='') throw new \RuntimeException('This local theme has no source repository.');
             command(['xdg-open',$destination]); $message='Opened theme '.$action.'.';
         } elseif ($action!=='list') throw new \InvalidArgumentException('Unknown action.');
-        return [...inventory($saved),'message'=>$message];
+        return [...inventory($saved),...$extra,'message'=>$message];
     });
 }
 function publicState(array $result): array {

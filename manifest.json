@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "moo.omathemectl",
   "name": "OmaThemeCtl",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Jason Ziegler",
   "description": "Browse, preview, favorite, apply and safely update installed Omarchy themes from one persistent menu.",
   "kinds": ["bar-widget", "service"],

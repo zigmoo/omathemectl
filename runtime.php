@@ -94,10 +94,18 @@ function settings(): array {
     foreach (array_slice(is_array($stored['recent'] ?? null) ? $stored['recent'] : [], -1000, null, true) as $id => $date) {
         if (validSlug($id) && is_string($date)) $recent[$id] = substr($date, 0, 40);
     }
+    $names = [];
+    foreach (array_slice(is_array($stored['names'] ?? null) ? $stored['names'] : [], -1000, null, true) as $id => $name) {
+        if (validSlug($id) && validDisplayName($name)) $names[$id] = $name;
+    }
     return ['favorites' => $favorites, 'sort' => in_array($stored['sort'] ?? '', ['name','favorites','recent','updates'], true) ? $stored['sort'] : 'name',
-            'scan' => ($stored['scan'] ?? true) !== false, 'recent' => $recent,
+            'scan' => ($stored['scan'] ?? true) !== false, 'recent' => $recent, 'names' => $names,
             'previous' => validSlug($stored['previous'] ?? null) ? $stored['previous'] : '',
             'lastObserved' => validSlug($stored['lastObserved'] ?? null) ? $stored['lastObserved'] : ''];
+}
+function validDisplayName(mixed $name): bool {
+    return is_string($name) && strlen($name)<=320 && trim($name)===$name
+        && preg_match('/\A[^\p{C}]{1,80}\z/uD',$name)===1;
 }
 function persist(array &$saved): void {
     writeState($saved);

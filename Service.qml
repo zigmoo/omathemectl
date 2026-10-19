@@ -15,6 +15,7 @@ Item {
   property var widgetAnchors: []
   property bool menuOpen: false
   property var themes: []
+  property var gallery: null
   property string active: ""
   readonly property string activeName: {
     for (var i = 0; i < themes.length; i++) if (themes[i].id === active) return themes[i].name
@@ -34,6 +35,7 @@ Item {
   readonly property string themeFont: bar && bar.fontFamily ? bar.fontFamily : Style.font.family
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   function text(key) { return strings.t(key) }
+  function backgroundCount(count) { return strings.tn("backgrounds.count", count).arg(Commons.I18n.formatNumber(count)) }
   function metadata(theme) {
     var lines = [strings.t(theme.stock ? "themes.stock" : theme.overlay ? "themes.overlay" : "themes.local")]
     if (theme.author) lines.push(theme.author)
@@ -82,13 +84,14 @@ Item {
     invoke("list", "")
   }
   onBusyChanged: if (!busy && refreshPending) Qt.callLater(root.refresh)
-  function invoke(action, value) {
+  function invoke(action, value, argument) {
     if (busy) return
     working = true
     failed = false
     message = strings.t("working." + action)
     var argv = ["php", "-n", helper, action]
     if (value) argv.push(value)
+    if (argument !== undefined) argv.push(argument)
     process.command = argv
     process.running = true
   }
@@ -111,6 +114,7 @@ Item {
         var result = JSON.parse(output.text)
         root.failed = !result.ok
         root.message = result.message || ""
+        if (result.gallery) root.gallery = result.gallery
         if (result.themes) {
           root.themes = result.themes
           root.active = result.active

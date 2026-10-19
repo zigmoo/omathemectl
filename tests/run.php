@@ -4,6 +4,7 @@ require __DIR__.'/../themes.php';
 use function OmaThemeCtl\{command,run,settings,persist,withLock,stateRoot,readState,writeState,execute,inventory,currentTheme,sourceInfo,compareSource,cachedUpdate,updateTheme,git,palette,preview,publicUrl,scanCommit};
 
 $base=$argv[1]??throw new RuntimeException('Pass a writable task scratch directory.');
+$originalHome=getenv('HOME');
 if (!is_dir($base) && !mkdir($base,0700,true)) throw new RuntimeException('Cannot create scratch');
 $base=realpath($base).'/php-check-'.bin2hex(random_bytes(5));mkdir($base,0700,true);mkdir($base.'/bin');
 putenv('OMATHEME_TEST_ROOT='.$base);putenv('XDG_STATE_HOME='.$base.'/state');putenv('OMARCHY_PATH='.$base.'/omarchy');
@@ -21,7 +22,12 @@ function fixture(array $extra=[]): array {
     $saved=['names'=>['alpha'=>'Alpha','beta'=>'Beta'],'directories'=>['alpha'=>$base.'/omarchy/themes/alpha','beta'=>$base.'/omarchy/themes/beta'],'active'=>'alpha',...$extra];
     file_put_contents($base.'/fixture.json',json_encode($saved));return $saved;
 }
-function resetState(): void { global $base;putenv('XDG_STATE_HOME='.$base.'/state-'.bin2hex(random_bytes(4)));fixture(); }
+function resetState(): void { global $base,$originalHome;putenv('HOME='.$originalHome);putenv('XDG_STATE_HOME='.$base.'/state-'.bin2hex(random_bytes(4)));fixture(); }
+function localFixture(string $name): string {
+    global $base;
+    $path=$base.'/'.$name;mkdir($path);file_put_contents($path.'/colors.toml',"accent = \"#112233\"\n");
+    $saved=fixture();$saved['names']['custom']='Custom';$saved['directories']['custom']=$path;fixture($saved);return $path;
+}
 function check(bool $ok,string $message='Check failed'): void { if (!$ok) throw new RuntimeException($message); }
 function eq(mixed $actual,mixed $expected): void { check($actual===$expected,'Expected '.json_encode($expected).', got '.json_encode($actual)); }
 function rejects(callable $operation,string $contains): void {
@@ -58,6 +64,54 @@ $tests['apply confirms native state and previous toggles back']=function() {
     eq(readState()['lastObserved'],'beta');eq(execute('previous')['active'],'alpha');eq(execute('previous')['active'],'beta');
 };
 $tests['already active does not create previous theme']=function() { $result=execute('apply','alpha');eq($result['previous'],''); };
+$tests['local display names preserve native IDs favorites and previous history']=function() {
+    localFixture('renamed-local');execute('favorite','custom');$result=execute('rename','custom','Jason’s Aether');
+    $row=array_values(array_filter($result['themes'],fn($theme)=>$theme['id']==='custom'))[0];
+    eq($row['name'],'Jason’s Aether');eq($row['nativeName'],'Custom');check($row['favorite']);check($row['canRename']);check($row['renamed']);
+    check(str_contains($row['searchText'],'Custom') || str_contains($row['searchText'],'custom'));
+    eq(readState()['names']['custom'],'Jason’s Aether');eq(currentTheme(),'alpha');
+    eq(execute('apply','custom')['active'],'custom');$result=execute('apply','beta');eq($result['previousName'],'Jason’s Aether');
+    eq(execute('previous')['active'],'custom');
+    $result=execute('rename','custom','');eq(readState()['names'],[]);eq($result['active'],'custom');
+};
+$tests['local symlink theme can be named without moving the managed link']=function() {
+    global $base;
+    $target=localFixture('managed-target');$link=$base.'/managed-link';symlink($target,$link);$saved=fixture();
+    $saved['names']['custom']='Custom';$saved['directories']['custom']=$link;fixture($saved);
+    execute('rename','custom','My managed theme');eq(readlink($link),$target);eq(file_get_contents($link.'/colors.toml'),"accent = \"#112233\"\n");
+};
+$tests['rename rejects stock themes and themes with an upstream repository']=function() {
+    rejects(fn()=>execute('rename','alpha','Renamed stock'),'local-only');
+    $path=repo('remote-rename');$saved=fixture();$saved['names']['remote']='Remote';$saved['directories']['remote']=$path;fixture($saved);
+    rejects(fn()=>execute('rename','remote','Renamed upstream'),'local-only');eq(readState()['names'],[]);
+};
+$tests['rename validates names and keeps untrusted text literal']=function() {
+    localFixture('rename-inputs');
+    foreach (["bad\nname",str_repeat('x',81),"bad\x00name","bad\xffname"] as $value) rejects(fn()=>execute('rename','custom',$value),'80 characters');
+    $result=execute('rename','custom','<b>My theme</b>');eq(readState()['names']['custom'],'<b>My theme</b>');
+    $saved=readState();$saved['names']['alpha']=['invalid'];$saved['names']['bad key']='bad';OmaThemeCtl\writeState($saved);eq(settings()['names'],['custom'=>'<b>My theme</b>']);
+};
+$tests['background browser merges additional overlay and inherited raster images']=function() {
+    global $base;
+    $path=localFixture('background-overlay');mkdir($path.'/backgrounds');file_put_contents($path.'/backgrounds/shared.png',"\x89PNG\r\n\x1a\noverlay");
+    file_put_contents($path.'/backgrounds/own.png',"\x89PNG\r\n\x1a\nown");file_put_contents($path.'/backgrounds/tracker.jpg','<svg/>');
+    $stock=$base.'/omarchy/themes/custom';mkdir($stock.'/backgrounds',0700,true);file_put_contents($stock.'/backgrounds/shared.png',"\x89PNG\r\n\x1a\nstock");
+    file_put_contents($stock.'/backgrounds/inherited.jpg',"\xff\xd8\xffstock");
+    putenv('HOME='.$base.'/gallery-home');$additional=getenv('HOME').'/.config/omarchy/backgrounds/custom';mkdir($additional,0700,true);
+    file_put_contents($additional.'/shared.png',"\x89PNG\r\n\x1a\nadditional");symlink($path.'/backgrounds/own.png',$additional.'/duplicate.png');
+    $result=execute('backgrounds','custom');$gallery=$result['gallery'];eq($gallery['themeId'],'custom');check(!$gallery['truncated']);
+    $images=array_column($gallery['items'],null,'name');eq(count($gallery['items']),4);eq($images['shared.png']['origin'],'theme');eq($images['inherited.jpg']['origin'],'inherited');
+    check(!isset($images['tracker.jpg']));check(!isset($images['own.png']));eq(currentTheme(),'alpha');
+    $additionalImage=array_values(array_filter($gallery['items'],fn($image)=>$image['name']==='shared.png' && $image['origin']==='additional'))[0];
+    $key=$additionalImage['key'];execute('background','custom',$key);eq(currentTheme(),'alpha');
+    unlink($additional.'/shared.png');rejects(fn()=>execute('background','custom',$key),'available background');
+    rejects(fn()=>execute('background','custom','file:///etc/passwd'),'available background');
+};
+$tests['background browsing is bounded and does not execute image names']=function() {
+    $path=localFixture('background-limit');mkdir($path.'/backgrounds');
+    for ($i=0;$i<257;$i++) file_put_contents($path.'/backgrounds/'.sprintf('%03d.png',$i),"\x89PNG\r\n\x1a\nfixture");
+    $result=execute('backgrounds','custom')['gallery'];eq(count($result['items']),256);check($result['truncated']);eq(currentTheme(),'alpha');
+};
 $tests['failed native readback preserves saved previous state']=function() {
     execute('list');fixture(['mode'=>'wrong-readback']);rejects(fn()=>execute('apply','beta'),'did not confirm');eq(readState()['previous'],'');eq(currentTheme(),'alpha');
 };

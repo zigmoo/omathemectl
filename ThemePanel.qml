@@ -9,6 +9,25 @@ Column {
   required property var host
   property bool favoritesOnly: false
   property string selectedId: ""
+  property bool galleryOpen: false
+  property bool renameOpen: false
+  property string pendingRenameId: ""
+  function saveName(name) {
+    pendingRenameId = root.selected.id
+    root.host.invoke("rename", pendingRenameId, name)
+  }
+  Connections {
+    target: root.host
+    function onBusyChanged() {
+      if (!root.host.busy && root.pendingRenameId !== "") {
+        if (!root.host.failed && root.selected && root.selected.id === root.pendingRenameId) renameField.text = root.selected.name
+        root.pendingRenameId = ""
+      }
+    }
+  }
+  readonly property string selectedThemeId: selected ? selected.id : ""
+  readonly property real remainingHeight: Math.max(0, root.height - currentRow.height - search.height - filters.height - details.height - divider.height - root.spacing * 5)
+  onSelectedThemeIdChanged: { galleryOpen = false; renameOpen = false }
   readonly property Item focusTarget: search
   readonly property var results: {
     var terms = search.text.toLowerCase().trim().split(/\s+/).filter(function(term) { return term !== "" })
@@ -100,7 +119,10 @@ Column {
       foreground: Commons.Color.popups.text
       focusable: true
       enabled: !root.host.busy
-      onClicked: root.host.refresh()
+      onClicked: {
+        if (root.galleryOpen && root.selected) root.host.invoke("backgrounds", root.selected.id)
+        else root.host.refresh()
+      }
     }
     Ui.Button {
       objectName: "checkThemeUpdatesButton"
@@ -121,7 +143,7 @@ Column {
       objectName: "themePreviewImage"
       width: parent.width
       height: Style.space(115)
-      source: root.selected ? root.selected.preview : ""
+      source: root.galleryOpen && backgrounds.selectedImage ? backgrounds.selectedImage.url : root.selected ? root.selected.preview : ""
       asynchronous: true
       sourceSize.width: 840
       sourceSize.height: 300
@@ -194,13 +216,101 @@ Column {
       font.family: root.host.themeFont
       font.pixelSize: Style.font.caption
     }
+    Row {
+      width: parent.width
+      spacing: Style.space(5)
+      Ui.Button {
+        objectName: "browseThemeBackgroundsButton"
+        text: root.host.text(root.galleryOpen ? "backgrounds.back" : "backgrounds.browse")
+        fontFamily: root.host.themeFont
+        foreground: Commons.Color.popups.text
+        focusable: true
+        enabled: root.selected !== null && !root.host.busy
+        onClicked: {
+          root.renameOpen = false
+          root.galleryOpen = !root.galleryOpen
+          if (root.galleryOpen) root.host.invoke("backgrounds", root.selected.id)
+        }
+      }
+      Ui.Button {
+        objectName: "renameThemeButton"
+        text: root.host.text("rename.button")
+        tooltipText: root.host.text(root.selected && root.selected.canRename ? "rename.help" : "rename.unavailable")
+        fontFamily: root.host.themeFont
+        foreground: Commons.Color.popups.text
+        focusable: true
+        enabled: !root.host.busy && root.selected !== null && root.selected.canRename === true
+        onClicked: {
+          root.galleryOpen = false
+          root.renameOpen = !root.renameOpen
+          if (root.renameOpen) { renameField.text = root.selected.name; renameField.forceActiveFocus() }
+        }
+      }
+    }
+    Column {
+      width: parent.width
+      visible: root.renameOpen
+      spacing: Style.space(5)
+      Ui.TextField {
+        id: renameField
+        objectName: "themeRenameField"
+        width: parent.width
+        maximumLength: 80
+        foreground: Commons.Color.popups.text
+        font.family: root.host.themeFont
+        selectByMouse: true
+        enabled: !root.host.busy
+        onAccepted: if (saveName.enabled) root.saveName(text.trim())
+        Keys.onEscapePressed: { root.renameOpen = false; search.forceActiveFocus() }
+      }
+      Text {
+        width: parent.width
+        text: root.host.text("rename.help")
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        color: Qt.alpha(Commons.Color.popups.text, 0.7)
+        font.family: root.host.themeFont
+        font.pixelSize: Style.font.caption
+      }
+      Row {
+        spacing: Style.space(5)
+        Ui.Button {
+          id: saveName
+          objectName: "saveThemeNameButton"
+          text: root.host.text("rename.save")
+          fontFamily: root.host.themeFont
+          foreground: Commons.Color.popups.text
+          focusable: true
+          enabled: !root.host.busy && root.selected !== null && renameField.text.trim() !== ""
+          onClicked: root.saveName(renameField.text.trim())
+        }
+        Ui.Button {
+          objectName: "resetThemeNameButton"
+          text: root.host.text("rename.reset")
+          fontFamily: root.host.themeFont
+          foreground: Commons.Color.popups.text
+          focusable: true
+          enabled: !root.host.busy && root.selected !== null && root.selected.renamed === true
+          onClicked: root.saveName("")
+        }
+        Ui.Button {
+          objectName: "cancelThemeRenameButton"
+          text: root.host.text("rename.cancel")
+          fontFamily: root.host.themeFont
+          foreground: Commons.Color.popups.text
+          focusable: true
+          onClicked: { root.renameOpen = false; search.forceActiveFocus() }
+        }
+      }
+    }
   }
   Ui.PanelSeparator { id: divider; width: parent.width; foreground: Commons.Color.popups.text }
   ListView {
     id: list
     objectName: "themesList"
     width: parent.width
-    height: Math.max(0, root.height - currentRow.height - search.height - filters.height - details.height - divider.height - root.spacing * 5)
+    height: root.galleryOpen ? 0 : root.remainingHeight
+    visible: !root.galleryOpen
     model: root.results
     clip: true
     spacing: Style.space(4)
@@ -289,5 +399,14 @@ Column {
       font.family: root.host.themeFont
       font.pixelSize: Style.font.body
     }
+  }
+  BackgroundBrowser {
+    id: backgrounds
+    objectName: "themeBackgroundBrowser"
+    host: root.host
+    themeId: root.selectedThemeId
+    width: parent.width
+    height: root.galleryOpen ? root.remainingHeight : 0
+    visible: root.galleryOpen
   }
 }

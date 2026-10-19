@@ -20,6 +20,14 @@ Opening, searching and refreshing the menu use local data. Check updates explici
 
 Stock themes are updated with Omarchy. Symlinked themes and themes inside another working tree are displayed with their source metadata and remain managed in that repository. Local overlays inherit missing palette entries and preview images from their stock theme.
 
+## Local display names and backgrounds
+
+Select a custom local-only theme, such as Aether, and click Rename. Save name persists its display name in OmaThemeCtl; Reset name restores the original. Names may contain up to 80 Unicode characters. The native theme ID, managed symlink and files retain their existing names, so favorites, history, Apply/Previous and external theme tools continue to work. Stock themes and themes with an upstream repository do not offer Rename. Search accepts both the original and custom names.
+
+Select any theme and click Backgrounds to browse thumbnails. Select an image to preview it above the gallery, or Open full size to launch its normal image viewer. Browsing does not change the active theme or desktop background. Back to themes returns to the installed-theme list; Refresh reloads an open gallery.
+
+The gallery includes the theme's own backgrounds, additional user images from `~/.config/omarchy/backgrounds/<theme-id>/`, and inherited stock images for an overlay. Additional images coexist with same-named theme images. Overlay files replace same-named stock files. Symlinks to the same image are deduplicated. Images must have a PNG, JPEG or WebP signature and be at most 16 MiB. Up to 256 images from 3,000 directory entries are listed; a notice identifies truncation. Galleries load on demand, keeping initial discovery local and bounded.
+
 ## Updating themes
 
 An independently cloned theme needs a branch tracking origin, with an HTTPS remote or GitHub SSH remote. The updater checks for local edits and commits, fetches the branch, and permits only a fast forward to the exact fetched revision. It checks the repository again before changing files. Untracked changes, diverged history, symlinked working copies and collisions with ignored local files stop the update. It does not stash, reset, rebase or force changes.
@@ -47,7 +55,7 @@ omarchy-shell moo.omathemectl status
 omarchy-shell moo.omathemectl hide
 ```
 
-Favorites, previous-theme history and sort/scan preferences are runtime JSON under `$XDG_STATE_HOME/omarchy/omathemectl` (default `~/.local/state/omarchy/omathemectl`). Author and source-check metadata are stored there as well. These are application data; no generated runtime or build cache is required. English strings use Omarchy's live translation API and fall back to English in other locales.
+Custom display names, favorites, previous-theme history and sort/scan preferences are runtime JSON under `$XDG_STATE_HOME/omarchy/omathemectl` (default `~/.local/state/omarchy/omathemectl`). Author and source-check metadata are stored there as well. These are application data; no generated runtime or build cache is required. English strings use Omarchy's live translation API and fall back to English in other locales.
 
 ## PHP and Python measurements
 
@@ -71,6 +79,6 @@ php -n tests/run.php /path/to/task-scratch
 
 The standalone PHP suite creates isolated repositories and native-command fixtures. It covers confirmed apply/previous state, persisted favorites, malformed inputs, metadata, fast forwards, local changes and commits, ignored-file preservation, scan coverage and failure, and command limits. Its ClamAV adapter is a fixture, not a real engine test.
 
-`tests/ThemePanelTest.qml` runs in a Quickshell/QtTest harness with the current Omarchy Commons and Ui modules, this checkout's ThemePanel and i18n directory. It exercises pointer actions, Unicode search, confirmed state, literal untrusted text and layout. Run Qt 6 qmllint with those modules on the import path.
+`tests/ThemePanelTest.qml` runs in a Quickshell/QtTest harness with the current Omarchy Commons and Ui modules, this checkout's ThemePanel, BackgroundBrowser and i18n directory. It exercises pointer actions, Unicode search, confirmed state, literal untrusted text, confirmed local renaming/reset, background preview/open actions and layout. Run Qt 6 qmllint with those modules on the import path.
 
 Copyright 2026 Jason Benjamin Ziegler Sr. Licensed under Apache-2.0.
