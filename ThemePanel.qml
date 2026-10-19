@@ -217,6 +217,7 @@ Column {
         spacing: Style.space(3)
         Ui.Button {
           id: nameButton
+          anchors.verticalCenter: parent.verticalCenter
           objectName: "selectThemeButton"
           width: Math.max(0, row.width - favoriteButton.width - applyButton.width - updateButton.width - Style.space(9))
           text: row.modelData.name
@@ -230,8 +231,10 @@ Column {
         }
         Ui.Button {
           id: favoriteButton
+          anchors.verticalCenter: parent.verticalCenter
           objectName: "favoriteThemeButton"
           text: row.modelData.favorite ? "★" : "☆"
+          fontSize: Style.font.body * 2.25
           tooltipText: root.host.text("themes.favorite")
           fontFamily: root.host.themeFont
           foreground: Commons.Color.popups.text
@@ -241,6 +244,7 @@ Column {
         }
         Ui.Button {
           id: updateButton
+          anchors.verticalCenter: parent.verticalCenter
           objectName: "updateThemeButton"
           text: "󰚰"
           tooltipText: root.host.updateText(row.modelData)
@@ -254,6 +258,7 @@ Column {
         }
         Ui.Button {
           id: applyButton
+          anchors.verticalCenter: parent.verticalCenter
           objectName: "applyThemeButton"
           text: root.host.text(row.modelData.active ? "themes.active" : "themes.apply")
           fontFamily: root.host.themeFont
