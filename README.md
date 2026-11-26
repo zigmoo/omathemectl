@@ -24,6 +24,14 @@ The palette icon opens the menu. If PHP is missing, the menu offers an explicit 
 
 OmaThemeCtl works independently of OmaPlugCtl. The local-checkout instructions below are for development.
 
+## Remove
+
+```bash
+omarchy plugin remove moo.omathemectl
+```
+
+Removal deletes the OmaThemeCtl checkout. It leaves installed themes, the active desktop theme, and saved theme files in place.
+
 ## Using the menu
 
 Click the palette icon in the bar.

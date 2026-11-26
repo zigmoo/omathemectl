@@ -4,6 +4,7 @@
   "name": "OmaThemeCtl",
   "version": "0.3.1",
   "author": "Jason Ziegler",
+  "license": "Apache-2.0",
   "description": "Find, install, preview, favorite, save and apply Omarchy themes from one persistent menu.",
   "kinds": [
     "bar-widget",
