@@ -2,20 +2,40 @@ import QtQuick
 import Quickshell
 import qs.Commons
 import qs.Ui as Ui
+import "BarServiceBridge.js" as BarServiceBridge
 
 Ui.BarWidget {
   id: root
   moduleName: "moo.omathemectl"
-  readonly property var service: bar && bar.shell ? bar.shell.serviceFor(moduleName) : null
+  property var bridgeService: null
+  property var unsubscribeBridge: null
+  property var attachedService: null
+  readonly property var service: {
+    var shellApi = bar ? bar.shell : null
+    var direct = shellApi && typeof shellApi.serviceFor === "function" ? shellApi.serviceFor(moduleName) : null
+    return direct || bridgeService
+  }
   readonly property var hostWindow: icon.QsWindow.window
   implicitWidth: icon.implicitWidth
   implicitHeight: icon.implicitHeight
-  function attach() { if (service && hostWindow) service.attach(icon, bar) }
-  onServiceChanged: Qt.callLater(attach)
-  onBarChanged: Qt.callLater(attach)
-  onHostWindowChanged: Qt.callLater(attach)
-  Component.onCompleted: Qt.callLater(attach)
-  Component.onDestruction: if (service) service.detach(icon)
+
+  function syncAttachment() {
+    var nextService = hostWindow && bar ? service : null
+    if (attachedService && attachedService !== nextService) attachedService.detach(icon)
+    attachedService = nextService
+    if (attachedService) attachedService.attach(icon, bar)
+  }
+  onServiceChanged: Qt.callLater(syncAttachment)
+  onBarChanged: Qt.callLater(syncAttachment)
+  onHostWindowChanged: Qt.callLater(syncAttachment)
+  Component.onCompleted: {
+    unsubscribeBridge = BarServiceBridge.subscribe(function(api) { root.bridgeService = api })
+    Qt.callLater(syncAttachment)
+  }
+  Component.onDestruction: {
+    if (unsubscribeBridge) unsubscribeBridge()
+    if (attachedService) attachedService.detach(icon)
+  }
   Ui.BarIconButton {
     id: icon
     anchors.fill: parent
@@ -32,9 +52,9 @@ Ui.BarWidget {
       }
     }
     tooltipText: "OmaThemeCtl — manage themes"
-    active: root.service && root.service.menuOpen && root.service.anchorItem === icon
+    active: !!root.service && root.service.menuOpen && root.service.anchorItem === icon
     onPressed: function(button) {
-      if (button !== Qt.LeftButton || !root.service) return
+      if (button !== Qt.LeftButton || !root.service || !root.bar || !root.hostWindow) return
       if (root.service.menuOpen && root.service.anchorItem === icon) root.service.close()
       else root.service.showFor(icon, root.bar)
     }

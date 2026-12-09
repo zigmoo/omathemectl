@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui as Ui
+import "BarServiceBridge.js" as BarServiceBridge
 
 Item {
   id: root
@@ -33,6 +34,7 @@ Item {
   property bool refreshPending: false
   property string message: ""
   property bool failed: false
+  property var bridgePublication: null
   readonly property string themeFont: bar && bar.fontFamily ? bar.fontFamily : Style.font.family
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   function text(key) { return strings.t(key) }
@@ -79,6 +81,20 @@ Item {
     if (anchorItem && bar) showFor(anchorItem, bar)
     else if (widgetAnchors.length) showFor(widgetAnchors[0].item, widgetAnchors[0].bar)
   }
+
+  Component.onCompleted: bridgePublication = BarServiceBridge.publish(widgetControls)
+  Component.onDestruction: BarServiceBridge.clear(bridgePublication)
+
+  QtObject {
+    id: widgetControls
+    readonly property bool menuOpen: root.menuOpen
+    readonly property Item anchorItem: root.anchorItem
+    function attach(item, host) { root.attach(item, host) }
+    function detach(item) { root.detach(item) }
+    function showFor(item, host) { root.showFor(item, host) }
+    function close() { root.close() }
+  }
+
   function refresh() {
     if (busy) { refreshPending = true; return }
     refreshPending = false
