@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as Controls
 import Quickshell
 import Quickshell.Io
 import qs.Commons
@@ -168,6 +169,63 @@ Item {
     running: root.menuOpen
     onTriggered: if (runtime.ready && !root.busy && !currentReader.running) currentReader.running = true
   }
+
+  component NavigationTab: Controls.TabButton {
+    id: tabButton
+    required property string tabId
+    readonly property bool selected: root.currentTab === tabId
+    function luminance(color) {
+      function linear(channel) {
+        return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)
+      }
+      return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+    }
+    readonly property color selectedInk: {
+      const background = Commons.Color.popups.background
+      const paper = luminance(Commons.Color.accent)
+      const ink = luminance(background)
+      if ((Math.max(paper, ink) + 0.05) / (Math.min(paper, ink) + 0.05) >= 4.5) return background
+      return paper >= 0.179 ? "black" : "white"
+    }
+    checkable: false
+    hoverEnabled: true
+    focusPolicy: Qt.StrongFocus
+    Accessible.checkable: true
+    Accessible.checked: selected
+    leftPadding: Style.space(7)
+    rightPadding: Style.space(7)
+    topPadding: Style.space(5)
+    bottomPadding: Style.space(7)
+    font.family: root.themeFont
+    font.pixelSize: Style.font.body
+    font.bold: selected
+    contentItem: Text {
+      text: tabButton.text
+      textFormat: Text.PlainText
+      font: tabButton.font
+      horizontalAlignment: Text.AlignHCenter
+      verticalAlignment: Text.AlignVCenter
+      elide: Text.ElideRight
+      color: tabButton.selected ? tabButton.selectedInk : Commons.Color.popups.text
+    }
+    background: Rectangle {
+      color: tabButton.selected ? Commons.Color.accent
+        : tabButton.hovered ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
+      border.color: tabButton.activeFocus ? tabButton.contentItem.color : "transparent"
+      Rectangle {
+        objectName: "activeTabIndicator"
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        height: Style.space(3)
+        color: tabButton.selectedInk
+        visible: tabButton.selected
+      }
+    }
+    onClicked: {
+      root.currentTab = tabId
+      if (tabId === "themes") Qt.callLater(function() { themesPanel.focusTarget.forceActiveFocus() })
+    }
+  }
+
   Ui.KeyboardPanel {
     id: panel
     bar: root.bar
@@ -193,29 +251,20 @@ Item {
         id: tabs
         width: parent.width
         spacing: Style.space(10)
-        Ui.Button {
+        NavigationTab {
           objectName: "themesTabButton"
+          tabId: "themes"
           text: "OmaThemeCtl"
-          foreground: root.currentTab === "themes" ? Commons.Color.accent : Commons.Color.popups.text
-          fontFamily: root.themeFont
-          focusable: true
-          onClicked: { root.currentTab = "themes"; Qt.callLater(function() { themesPanel.focusTarget.forceActiveFocus() }) }
         }
-        Ui.Button {
+        NavigationTab {
           objectName: "themeConfigTabButton"
+          tabId: "config"
           text: strings.t("config.tab")
-          foreground: root.currentTab === "config" ? Commons.Color.accent : Commons.Color.popups.text
-          fontFamily: root.themeFont
-          focusable: true
-          onClicked: root.currentTab = "config"
         }
-        Ui.Button {
+        NavigationTab {
           objectName: "themeInstallTabButton"
+          tabId: "install"
           text: strings.t("install.tab")
-          foreground: root.currentTab === "install" ? Commons.Color.accent : Commons.Color.popups.text
-          fontFamily: root.themeFont
-          focusable: true
-          onClicked: root.currentTab = "install"
         }
       }
       ThemeInstallPanel {
