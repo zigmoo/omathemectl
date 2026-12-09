@@ -58,7 +58,7 @@ The gallery includes the theme's own backgrounds, additional user images from `~
 
 ## Save an independent theme
 
-For a custom local-only theme, **Save As…** asks for a display name and a new theme folder identifier. **Save copy** creates `~/.config/omarchy/themes/<identifier>` as an independent Git repository with a fresh `master` branch, one initial commit, no inherited remote or history and a clean working tree. Git needs your normal author identity configured. Existing themes and the active desktop are preserved; the saved copy is selected and can be applied separately.
+For a custom local-only theme, enter a **New theme name** in **Save As…** to suggest a folder name. You can edit **Theme folder** and preview the final path before saving. **Save copy** creates `~/.config/omarchy/themes/<identifier>` as an independent Git repository with a fresh `master` branch, one initial commit, no inherited remote or history and a clean working tree. Git needs your normal author identity configured. Existing themes and the active desktop are preserved; the saved copy is selected and can be applied separately.
 
 Theme identity metadata, explicit name assignments, README titles, native Apply command examples and known theme paths are updated in bounded text files. Binary images are copied unchanged. Credits to authoring tools such as Aether are retained: a theme made by you using Aether belongs to you, not to the tool’s repository. Managed links are copied into regular files, never renamed in place. The copy includes overlay defaults, rejects recursive or special files, and is limited to 10,000 files and 256 MiB; text rewriting is bounded to 2 MiB per file. Existing destination folders are never replaced.
 

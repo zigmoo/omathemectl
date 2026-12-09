@@ -201,11 +201,18 @@ ShellRoot {
       }
       function test_11_save_as_waits_for_copy_and_selects_without_apply() {
         panel.selectedId="beta";mouseClick(findChild(panel,"saveThemeAsButton"));verify(panel.copyMode);verify(panel.renameOpen)
-        findChild(panel,"themeRenameField").text="My Own Theme"
-        findChild(panel,"savedThemeIdentifierField").text="my-own-theme"
+        const name = findChild(panel,"themeRenameField")
+        const folder = findChild(panel,"savedThemeIdentifierField")
+        const help = findChild(panel,"themeCopyHelp")
+        const save = findChild(panel,"saveThemeNameButton")
+        name.text="My Own Theme";name.textEdited()
+        compare(folder.text,"my-own-theme")
+        folder.text="../another-theme";folder.textEdited();verify(!save.enabled)
+        folder.text="My Own Theme";folder.textEdited();verify(save.enabled)
+        verify(help.text.includes("/themes/my-own-theme"))
         wait(50)
         var active=testHost.active
-        mouseClick(findChild(panel,"saveThemeNameButton"));verify(testHost.busy);compare(panel.selectedId,"beta")
+        mouseClick(save);verify(testHost.busy);compare(panel.selectedId,"beta")
         compare(testHost.action,"save-as");compare(JSON.parse(testHost.argument).id,"my-own-theme")
         tryCompare(testHost,"busy",false,2000);compare(panel.selectedId,"my-own-theme");compare(testHost.active,active);verify(!panel.renameOpen)
       }

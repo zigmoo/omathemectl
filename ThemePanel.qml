@@ -12,6 +12,12 @@ Column {
   property bool galleryOpen: false
   property bool renameOpen: false
   property bool copyMode: false
+  property bool copyFolderEdited: false
+  readonly property string copyFolderId: {
+    const normalized = copySlug.text.trim().toLowerCase().replace(/\s+/g, "-")
+    return /^[a-z0-9][a-z0-9_-]{0,119}$/.test(normalized) ? normalized : ""
+  }
+  readonly property bool copyFolderTaken: copyFolderId !== "" && host.themes.some(function(theme) { return theme.id === copyFolderId })
   property string pendingCopyId: ""
   property string pendingRenameId: ""
   property var pendingFavorites: ({})
@@ -33,12 +39,16 @@ Column {
   }
   function saveName(name) {
     if (copyMode) {
-      pendingCopyId = copySlug.text
+      pendingCopyId = copyFolderId
       root.host.invoke("save-as", root.selected.id, JSON.stringify({name: name, id: pendingCopyId}))
       return
     }
     pendingRenameId = root.selected.id
     root.host.invoke("rename", pendingRenameId, name)
+  }
+  function suggestedFolder(name) {
+    return name.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "")
   }
   Connections {
     target: root.host
@@ -299,9 +309,11 @@ Column {
           root.galleryOpen = false
           root.copyMode = true
           root.renameOpen = true
+          root.copyFolderEdited = false
           renameField.text = root.selected.name
-          copySlug.text = root.selected.id + "-custom"
+          copySlug.text = root.selected.id.slice(0, 113) + "-custom"
           renameField.forceActiveFocus()
+          renameField.selectAll()
         }
       }
     }
@@ -309,6 +321,14 @@ Column {
       width: parent.width
       visible: root.renameOpen
       spacing: Style.space(5)
+      Text {
+        visible: root.copyMode
+        text: root.host.text("copy.name")
+        textFormat: Text.PlainText
+        color: Commons.Color.popups.text
+        font.family: root.host.themeFont
+        font.pixelSize: Style.font.caption
+      }
       Ui.TextField {
         id: renameField
         objectName: "themeRenameField"
@@ -318,8 +338,17 @@ Column {
         font.family: root.host.themeFont
         selectByMouse: true
         enabled: !root.host.busy
+        onTextEdited: if (root.copyMode && !root.copyFolderEdited) copySlug.text = root.suggestedFolder(text)
         onAccepted: if (saveName.enabled) root.saveName(text.trim())
         Keys.onEscapePressed: { root.renameOpen = false; search.forceActiveFocus() }
+      }
+      Text {
+        visible: root.copyMode
+        text: root.host.text("copy.folder")
+        textFormat: Text.PlainText
+        color: Commons.Color.popups.text
+        font.family: root.host.themeFont
+        font.pixelSize: Style.font.caption
       }
       Ui.TextField {
         id: copySlug
@@ -330,11 +359,19 @@ Column {
         placeholderText: root.host.text("copy.identifier")
         foreground: Commons.Color.popups.text
         font.family: root.host.themeFont
+        selectByMouse: true
         enabled: !root.host.busy
+        onTextEdited: root.copyFolderEdited = true
+        onAccepted: if (saveName.enabled) root.saveName(renameField.text.trim())
+        Keys.onEscapePressed: { root.renameOpen = false; search.forceActiveFocus() }
       }
       Text {
+        objectName: "themeCopyHelp"
         width: parent.width
-        text: root.copyMode ? root.host.text("copy.help").arg(copySlug.text) : root.host.text("rename.help")
+        text: !root.copyMode ? root.host.text("rename.help")
+          : root.copyFolderId === "" ? root.host.text("copy.invalidFolder")
+          : root.copyFolderTaken ? root.host.text("copy.folderTaken").arg(root.copyFolderId)
+          : root.host.text("copy.help").arg(root.copyFolderId)
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: Qt.alpha(Commons.Color.popups.text, 0.7)
@@ -350,7 +387,8 @@ Column {
           fontFamily: root.host.themeFont
           foreground: Commons.Color.popups.text
           focusable: true
-          enabled: !root.host.busy && root.selected !== null && renameField.text.trim() !== "" && (!root.copyMode || /^[a-z0-9][a-z0-9_-]{0,119}$/.test(copySlug.text))
+          enabled: !root.host.busy && root.selected !== null && renameField.text.trim() !== ""
+            && (!root.copyMode || (root.copyFolderId !== "" && !root.copyFolderTaken))
           onClicked: root.saveName(renameField.text.trim())
         }
         Ui.Button {
