@@ -251,6 +251,15 @@ Item {
         id: tabs
         width: parent.width
         spacing: Style.space(10)
+        Text {
+          objectName: "pluginHeaderIcon"
+          anchors.verticalCenter: parent.verticalCenter
+          text: "󰏘"
+          textFormat: Text.PlainText
+          color: Commons.Color.popups.text
+          font.family: root.themeFont
+          font.pixelSize: Style.font.icon
+        }
         NavigationTab {
           objectName: "themesTabButton"
           tabId: "themes"
