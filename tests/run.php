@@ -270,9 +270,9 @@ $tests['scanner failure leaves Git source untouched']=function() {
     $theme=['id'=>'fixture','directory'=>$path,'stock'=>false,'source'=>sourceInfo($path)];rejects(fn()=>updateTheme($theme,true),'ClamAV detected');eq(git($path,['rev-parse','HEAD']),$before);
 };
 $tests['oversized scan payload is rejected before extraction']=function() {
-    $path=repo('oversized');$handle=fopen($path.'/large.bin','wb');ftruncate($handle,32*1024*1024+1);fclose($handle);
+    $path=repo('oversized');$handle=fopen($path.'/large.bin','wb');ftruncate($handle,256*1024*1024+1);fclose($handle);
     git($path,['add','.']);git($path,['commit','-m','DIL-3001: Oversized scan fixture']);
-    rejects(fn()=>scanCommit($path,git($path,['rev-parse','HEAD'])),'32 MiB');
+    rejects(fn()=>scanCommit($path,git($path,['rev-parse','HEAD'])),'256 MiB');
 };
 $tests['runner bounds output and applies timeouts']=function() {
     rejects(fn()=>run([PHP_BINARY,'-n','-r','echo str_repeat("x",1000);'],5,'',100),'exceeds');
@@ -352,11 +352,13 @@ $tests['legacy palette validation rejects symlinks invalid and oversized input']
 };
 $tests['Pristine URLs resolve wallpaper fragments and scheme names to GitHub theme repositories']=function(){
     global $base;
-    $html='<section><div class="scheme-row"><h3>Trollsk <span class="palette"></span></h3><a href="https://github.com/bjarneo/omarchy-trollsk-theme">Omarchy theme</a></div><div class="tiles"><button data-id="skogtroll">Skogtroll</button><button data-id="omarchy">Omarchy</button></div></section>'
+    $html='<section><div class="scheme-row"><h3>Trollsk <span class="palette"><i style="background:#131918"></i><i style="background:#a3b385"></i></span></h3><a href="https://github.com/bjarneo/omarchy-trollsk-theme">Omarchy theme</a></div><div class="tiles"><button data-id="skogtroll"><img src="./previews/skogtroll-small.webp"></button><button data-id="omarchy"><img src="./previews/omarchy-small.webp"></button></div></section>'
         .'<section><div class="scheme-row"><h3>BadHost</h3><a href="https://evil.example/bjarneo/omarchy-bad-theme">Omarchy theme</a></div><div class="tiles"><button data-id="badtile">Bad</button></div></section>';
     $fetch=fn()=>$html;
     $entry=OmaThemeCtl\resolveThemeUrl('https://bjarneo.github.io/pristine/#omarchy',$fetch);
     eq($entry['themeId'],'trollsk');eq($entry['name'],'Trollsk');eq($entry['repo'],'https://github.com/bjarneo/omarchy-trollsk-theme');
+    eq($entry['previewUrl'],'https://bjarneo.github.io/pristine/previews/omarchy-small.webp');
+    eq(count($entry['palette']),2);eq($entry['palette'][0]['color'],'#131918');
     $byScheme=OmaThemeCtl\resolveThemeUrl('https://bjarneo.github.io/pristine/#trollsk',$fetch);
     eq($byScheme['themeId'],'trollsk');eq($byScheme['repo'],'https://github.com/bjarneo/omarchy-trollsk-theme');
     rejects(fn()=>OmaThemeCtl\resolveThemeUrl('https://bjarneo.github.io/pristine/',$fetch),'#name');

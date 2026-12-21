@@ -244,7 +244,9 @@ Column {
       objectName: "themePreviewImage"
       width: parent.width
       height: Style.space(115)
-      source: root.galleryOpen && backgrounds.selectedImage ? backgrounds.selectedImage.url : root.selected ? root.selected.preview : ""
+      source: root.galleryOpen && backgrounds.selectedImage ? backgrounds.selectedImage.url
+        : root.urlCandidate && !root.urlCandidate.installed ? (root.urlCandidate.preview || "")
+        : root.selected ? root.selected.preview : ""
       asynchronous: true
       sourceSize.width: 840
       sourceSize.height: 300
@@ -255,7 +257,7 @@ Column {
       width: parent.width
       spacing: Style.space(3)
       Repeater {
-        model: root.selected ? root.selected.palette : []
+        model: root.urlCandidate && !root.urlCandidate.installed ? (root.urlCandidate.palette || []) : root.selected ? root.selected.palette : []
         Rectangle {
           required property var modelData
           width: Style.space(20)
@@ -277,7 +279,7 @@ Column {
       Text {
         width: Math.max(0, parent.width - sourceButton.width - Style.space(5))
         anchors.verticalCenter: parent.verticalCenter
-        text: root.selected ? root.selected.name : ""
+        text: root.urlCandidate && !root.urlCandidate.installed ? root.urlCandidate.name : root.selected ? root.selected.name : ""
         textFormat: Text.PlainText
         color: Commons.Color.popups.text
         elide: Text.ElideRight
@@ -289,7 +291,7 @@ Column {
         objectName: "themeSourceButton"
         iconText: "󰋽"
         tooltipText: root.selected ? root.host.text("themes.about").arg(root.selected.name) : ""
-        visible: root.selected !== null && root.selected.sourceUrl !== ""
+        visible: !(root.urlCandidate && !root.urlCandidate.installed) && root.selected !== null && root.selected.sourceUrl !== ""
         width: visible ? implicitWidth : 0
         fontFamily: root.host.themeFont
         foreground: Commons.Color.popups.text
@@ -301,7 +303,7 @@ Column {
     Text {
       objectName: "themeSourceMetadata"
       width: parent.width
-      text: root.selected ? root.host.metadata(root.selected) : ""
+      text: root.urlCandidate && !root.urlCandidate.installed ? root.host.text("themes.urlPreview").arg(root.urlCandidate.repo) : root.selected ? root.host.metadata(root.selected) : ""
       textFormat: Text.PlainText
       wrapMode: Text.WordWrap
       maximumLineCount: 3
@@ -312,6 +314,7 @@ Column {
     }
     Row {
       width: parent.width
+      visible: !(root.urlCandidate && !root.urlCandidate.installed)
       spacing: Style.space(5)
       Ui.Button {
         objectName: "browseThemeBackgroundsButton"

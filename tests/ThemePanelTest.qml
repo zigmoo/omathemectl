@@ -90,7 +90,7 @@ ShellRoot {
             testHost.themes = testHost.themes.concat([Object.assign({},testHost.themes.filter(function(theme) { return theme.id === testHost.value })[0],{id:identity.id,name:identity.name,searchText:identity.id+" "+identity.name,active:false,favorite:false})])
           }
           if (testHost.action === "check-url") {
-            testHost.urlCandidate = {id:"trollsk",name:"Trollsk",repo:"https://github.com/bjarneo/omarchy-trollsk-theme",installed:false,active:false}
+            testHost.urlCandidate = {id:"trollsk",name:"Trollsk",repo:"https://github.com/bjarneo/omarchy-trollsk-theme",preview:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",palette:[{name:"accent",color:"#a3b385"}],installed:false,active:false}
           }
           if (testHost.action === "install-url") {
             testHost.urlCandidate = {id:"trollsk",name:"Trollsk",repo:"https://github.com/bjarneo/omarchy-trollsk-theme",installed:true,active:false}
@@ -274,6 +274,8 @@ ShellRoot {
         tryCompare(testHost, "busy", false, 2000)
         verify(panel.urlCandidate !== null)
         compare(panel.urlCandidate.name, "Trollsk")
+        compare(findChild(panel, "themePreviewImage").source.toString(), panel.urlCandidate.preview)
+        compare(findChild(panel, "themeSourceMetadata").text, "Preview from URL · https://github.com/bjarneo/omarchy-trollsk-theme")
         var installBtn = findChild(panel, "installFoundThemeButton")
         tryVerify(function() { return installBtn.visible && installBtn.enabled && installBtn.width > 0 }, 1000)
         wait(20)

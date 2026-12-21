@@ -23,6 +23,7 @@
   "themes.checkUrl": "Check again",
   "themes.urlNotFound": "No Omarchy theme was found at that URL.",
   "themes.urlFound": "Theme %1 is available to install. Existing themes are preserved. Apply is a separate step.",
+  "themes.urlPreview": "Preview from URL · %1",
   "themes.urlInstalled": "%1 is installed. Click Apply when ready.",
   "themes.urlActive": "%1 is already active.",
   "themes.footer": "Select a theme to preview it. Apply changes your desktop.",

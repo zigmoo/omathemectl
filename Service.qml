@@ -123,7 +123,7 @@ Item {
     target: root.moduleName
     function show(): void { root.openMenu() }
     function hide(): void { root.close() }
-    function tab(name: string): void { if (["themes", "config", "install"].indexOf(name) !== -1) root.currentTab = name }
+    function tab(name: string): void { if (["themes", "install"].indexOf(name) !== -1) root.currentTab = name }
     function status(): string {
       return JSON.stringify({open: root.menuOpen, visible: panel.visible, runtimeReady: runtime.ready, busy: root.busy, tab: root.currentTab,
                              active: root.active, previous: root.previous, themes: root.themes.length,
@@ -146,6 +146,8 @@ Item {
             id: result.installedTheme.id,
             name: result.installedTheme.name,
             repo: root.urlCandidate ? root.urlCandidate.repo : "",
+            preview: root.urlCandidate ? root.urlCandidate.preview : "",
+            palette: root.urlCandidate ? root.urlCandidate.palette : [],
             installed: true,
             active: result.installedTheme.active
           }
@@ -253,7 +255,7 @@ Item {
     owner: root
     anchorItem: root.anchorItem
     open: root.menuOpen
-    focusTarget: !runtime.ready ? runtime : root.currentTab === "install" ? installPanel.focusTarget : root.currentTab === "themes" ? themesPanel.focusTarget : scanToggle
+    focusTarget: !runtime.ready ? runtime : root.currentTab === "install" ? installPanel.focusTarget : themesPanel.focusTarget
     contentWidth: fittedContentWidth(Style.space(450))
     contentHeight: fittedContentHeight(Style.space(680))
     Column {
@@ -288,11 +290,6 @@ Item {
           text: "OmaThemeCtl"
         }
         NavigationTab {
-          objectName: "themeConfigTabButton"
-          tabId: "config"
-          text: strings.t("config.tab")
-        }
-        NavigationTab {
           objectName: "themeInstallTabButton"
           tabId: "install"
           text: strings.t("install.tab")
@@ -314,32 +311,6 @@ Item {
         width: parent.width
         height: Math.max(0, frame.height - tabs.height - status.height - frame.spacing * 2)
         visible: runtime.ready && root.currentTab === "themes"
-      }
-      Column {
-        width: parent.width
-        visible: runtime.ready && root.currentTab === "config"
-        spacing: Style.space(12)
-        Ui.Toggle {
-          id: scanToggle
-          objectName: "scanThemeUpdatesToggle"
-          width: parent.width
-          label: strings.t("config.scan")
-          description: root.scannerStatus
-          checked: root.scan
-          fontFamily: root.themeFont
-          foreground: Commons.Color.popups.text
-          enabled: !root.busy && root.themes.length > 0
-          onClicked: root.invoke("scan", root.scan ? "false" : "true")
-        }
-        Text {
-          width: parent.width
-          text: strings.t("config.help")
-          textFormat: Text.PlainText
-          wrapMode: Text.WordWrap
-          color: Commons.Color.popups.text
-          font.family: root.themeFont
-          font.pixelSize: Style.font.caption
-        }
       }
       Text {
         id: status
