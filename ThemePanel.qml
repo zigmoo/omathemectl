@@ -555,7 +555,7 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             objectName: "uninstallThemeButton"
             iconText: "󰆴"
-            tooltipText: root.host.text(row.modelData.isSymlink ? "themes.unlink" : "themes.uninstall").arg(row.modelData.name)
+            tooltipText: root.host.text("themes.uninstall").arg(row.modelData.name)
             fontFamily: root.host.themeFont
             foreground: row.confirmingRemove ? Commons.Color.urgent : Commons.Color.popups.text
             focusable: true
@@ -572,7 +572,7 @@ Column {
           Text {
             objectName: "themeRemoveConfirmText"
             width: parent.width
-            text: root.host.text(row.modelData.isSymlink ? "themes.confirmUnlink" : "themes.confirmUninstall").arg(row.modelData.name)
+            text: root.host.text("themes.confirmUninstall").arg(row.modelData.name)
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             color: Commons.Color.popups.text
@@ -583,7 +583,7 @@ Column {
             spacing: Style.space(6)
             Ui.Button {
               objectName: "confirmUninstallThemeButton"
-              text: root.host.text(row.modelData.isSymlink ? "themes.confirmUnlinkAction" : "themes.confirmUninstallAction")
+              text: root.host.text("themes.confirmUninstallAction")
               horizontalPadding: Style.space(4)
               verticalPadding: Style.space(2)
               fontFamily: root.host.themeFont

@@ -145,7 +145,7 @@ function removeTheme(string $id,array &$saved): string {
     $wasSymlink=is_link($target);
     if (currentTheme()===$id) disableTheme($id,$saved);
     if ($wasSymlink) {
-        if (!@unlink($target)) throw new \RuntimeException('Could not unlink the theme.');
+        if (!@unlink($target)) throw new \RuntimeException('Could not remove the theme.');
     } else {
         removeStagingTree($target);
         if (file_exists($target) || is_link($target)) throw new \RuntimeException('Could not remove the theme folder.');
@@ -154,7 +154,7 @@ function removeTheme(string $id,array &$saved): string {
     unset($saved['names'][$id],$saved['recent'][$id]);
     if (($saved['previous']??'')===$id) $saved['previous']='';
     persist($saved);
-    return ($wasSymlink?'Unlinked ':'Uninstalled ').$theme['name'].'.';
+    return 'Uninstalled '.$theme['name'].'.';
 }
 function execute(string $action,?string $id=null,?string $value=null): array {
     return withLock(function() use ($action,$id,$value) {

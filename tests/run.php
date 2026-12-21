@@ -393,7 +393,7 @@ $tests['disable switches active theme and remove uninstalls user themes and unli
     execute('apply','custom');eq(currentTheme(),'custom');
     $removed=execute('remove','custom');eq($removed['active'],'alpha');check(!file_exists($userDir));
     $unlinked=execute('remove','linked');check(!is_link(getenv('HOME').'/.config/omarchy/themes/linked'));check(is_dir($linkTarget));
-    check(str_contains($unlinked['message'],'Unlinked'));
+    check(str_contains($unlinked['message'],'Uninstalled'));
 };
 $passed=0;$failed=0;
 foreach ($tests as $name=>$test) {
