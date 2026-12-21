@@ -19,6 +19,7 @@ Item {
   property bool menuOpen: false
   property var themes: []
   property var gallery: null
+  property var urlCandidate: null
   property string active: ""
   readonly property string activeName: {
     for (var i = 0; i < themes.length; i++) if (themes[i].id === active) return themes[i].name
@@ -57,6 +58,10 @@ Item {
     return label
   }
   function close() { menuOpen = false }
+  function searchInstall(query) {
+    currentTab = "install"
+    installPanel.setSearch(query)
+  }
   function attach(item, host) {
     var window = item ? item.QsWindow.window : null
     if (!window || !window.screen) return
@@ -104,6 +109,7 @@ Item {
   onBusyChanged: if (!busy && refreshPending) Qt.callLater(root.refresh)
   function invoke(action, value, argument) {
     if (!runtime.ready || busy) return
+    if (action === "check-url") urlCandidate = null
     working = true
     failed = false
     message = strings.t("working." + action)
@@ -134,6 +140,17 @@ Item {
         root.failed = !result.ok
         root.message = result.message || ""
         if (result.gallery) root.gallery = result.gallery
+        if (result.urlCandidate !== undefined) root.urlCandidate = result.urlCandidate
+        if (result.installedTheme) {
+          root.urlCandidate = {
+            id: result.installedTheme.id,
+            name: result.installedTheme.name,
+            repo: root.urlCandidate ? root.urlCandidate.repo : "",
+            installed: true,
+            active: result.installedTheme.active
+          }
+          root.refreshPending = true
+        }
         if (result.themes) {
           root.themes = result.themes
           root.active = result.active
@@ -142,6 +159,10 @@ Item {
           root.sortOrder = result.sort || "name"
           root.scan = result.scan !== false
           root.scannerStatus = result.scannerStatus || ""
+          if (root.urlCandidate) {
+            var installed = root.themes.some(function(theme) { return theme.id === root.urlCandidate.id })
+            root.urlCandidate = Object.assign({}, root.urlCandidate, { installed: installed, active: root.active === root.urlCandidate.id })
+          }
         }
       } catch (error) {
         root.failed = true

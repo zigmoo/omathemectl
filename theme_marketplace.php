@@ -58,8 +58,25 @@ function resolveThemeUrl(?string $url, ?callable $fetchPristine=null): array {
     }
     return themeFromUrl($url);
 }
+function probeThemeRepository(string $repo): void {
+    command(['omarchy-git-url-check',$repo]);
+    $out=command(['git','-c','core.hooksPath=/dev/null','-c','protocol.ext.allow=never','ls-remote','--heads','--',$repo],20);
+    if(trim($out)==='')throw new \RuntimeException('No theme repository was found at that URL.');
+}
 function themeUrlAction(string $action,?string $value,?callable $fetchPristine=null): array {
     return withLock(function()use($action,$value,$fetchPristine){
+        if($action==='check-url'){
+            $entry=resolveThemeUrl($value,$fetchPristine);
+            probeThemeRepository($entry['repo']);
+            $installed=isset(themeNames()[$entry['themeId']]);
+            $active=$installed&&currentTheme()===$entry['themeId'];
+            $name=$entry['name'];
+            if($installed){
+                try{$saved=settings();$name=findTheme($entry['themeId'],$saved)['name'];}catch(\Throwable){}
+            }
+            $message=$active?$name.' is already active.':($installed?$name.' is already installed. Click Apply when ready.':'Found '.$name.'. Click Install to add it.');
+            return ['urlCandidate'=>['id'=>$entry['themeId'],'name'=>$name,'repo'=>$entry['repo'],'installed'=>$installed,'active'=>$active],'message'=>$message];
+        }
         if($action==='install-url'){$entry=resolveThemeUrl($value,$fetchPristine);$message=installCatalogTheme($entry);$id=$entry['themeId'];}
         elseif($action==='url-apply'){$saved=settings();$theme=findTheme($value??'',$saved);$id=$theme['id'];$message=applyTheme($id,$saved);}
         else throw new \InvalidArgumentException('Unknown URL install action.');

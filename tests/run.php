@@ -364,8 +364,12 @@ $tests['Pristine URLs resolve wallpaper fragments and scheme names to GitHub the
     rejects(fn()=>OmaThemeCtl\resolveThemeUrl('https://bjarneo.github.io/pristine/#badtile',$fetch),'Could not find');
     $path=repo('trollsk-upstream');putenv('OMATHEME_TEST_CLONE_REMOTE='.$path);
     putenv('HOME='.$base.'/pristine-home');mkdir(getenv('HOME'),0700,true);$native=fixture();$native['discoverHome']=true;fixture($native);execute('scan','false');
+    $checked=OmaThemeCtl\themeUrlAction('check-url','https://bjarneo.github.io/pristine/#omarchy',$fetch);
+    eq($checked['urlCandidate']['id'],'trollsk');eq($checked['urlCandidate']['name'],'Trollsk');eq($checked['urlCandidate']['repo'],'https://github.com/bjarneo/omarchy-trollsk-theme');check(!$checked['urlCandidate']['installed']);check(!$checked['urlCandidate']['active']);
     $result=OmaThemeCtl\themeUrlAction('install-url','https://bjarneo.github.io/pristine/#omarchy',$fetch);
     eq($result['installedTheme']['id'],'trollsk');check(!$result['installedTheme']['active']);eq(currentTheme(),'alpha');
+    $rechecked=OmaThemeCtl\themeUrlAction('check-url','https://bjarneo.github.io/pristine/#omarchy',$fetch);
+    check($rechecked['urlCandidate']['installed']);check(!$rechecked['urlCandidate']['active']);
 };
 $passed=0;$failed=0;
 foreach ($tests as $name=>$test) {

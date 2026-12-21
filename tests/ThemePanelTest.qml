@@ -26,6 +26,8 @@ ShellRoot {
       property string message: ""
       property bool ignoreFavoriteWrites: false
       property var gallery: null
+      property var urlCandidate: null
+      property string delegatedSearch: ""
       property string action: ""
       property string value: ""
       property string argument: ""
@@ -40,6 +42,7 @@ ShellRoot {
       function metadata(theme) { return theme.name + " · " + theme.author }
       function updateText(theme) { return theme.update.status }
       function close() { closed = true }
+      function searchInstall(query) { delegatedSearch = query }
       function refresh() { invoke("list", "") }
       function invoke(nextAction, nextValue, nextArgument) {
         if (busy) return
@@ -85,6 +88,16 @@ ShellRoot {
           if (testHost.action === "save-as") {
             var identity = JSON.parse(testHost.argument)
             testHost.themes = testHost.themes.concat([Object.assign({},testHost.themes.filter(function(theme) { return theme.id === testHost.value })[0],{id:identity.id,name:identity.name,searchText:identity.id+" "+identity.name,active:false,favorite:false})])
+          }
+          if (testHost.action === "check-url") {
+            testHost.urlCandidate = {id:"trollsk",name:"Trollsk",repo:"https://github.com/bjarneo/omarchy-trollsk-theme",installed:false,active:false}
+          }
+          if (testHost.action === "install-url") {
+            testHost.urlCandidate = {id:"trollsk",name:"Trollsk",repo:"https://github.com/bjarneo/omarchy-trollsk-theme",installed:true,active:false}
+            testHost.themes = testHost.themes.concat([{id:"trollsk",name:"Trollsk",nativeName:"Trollsk",canRename:false,renamed:false,author:"bjarneo",head:"c12345678",source:{createdCommit:"c12345678",shallow:false},sourceUrl:"https://github.com/bjarneo/omarchy-trollsk-theme",stock:false,overlay:false,active:false,favorite:false,preview:"",palette:[],searchText:"trollsk bjarneo",update:{status:"current",canUpdate:false}}])
+          }
+          if (testHost.action === "apply" && testHost.urlCandidate && testHost.urlCandidate.id === testHost.value) {
+            testHost.urlCandidate = Object.assign({}, testHost.urlCandidate, {installed:true, active:true})
           }
           testHost.busy = false
         }
@@ -248,6 +261,48 @@ ShellRoot {
         compare(panel.results[0].favorite,previous);verify(testHost.failed)
         compare(testHost.message,"The favorite was not confirmed. Try again.")
         testHost.ignoreFavoriteWrites=false
+      }
+      function test_16_search_senses_url_checks_and_offers_install_then_apply() {
+        testHost.urlCandidate = null
+        panel.focusTarget.text = "https://bjarneo.github.io/pristine/#omarchy"
+        wait(40)
+        verify(panel.searchIsUrl)
+        var prompt = findChild(panel, "themeSearchUrlPrompt")
+        verify(prompt.visible)
+        verify(!list().visible)
+        tryCompare(testHost, "action", "check-url", 1500)
+        tryCompare(testHost, "busy", false, 2000)
+        verify(panel.urlCandidate !== null)
+        compare(panel.urlCandidate.name, "Trollsk")
+        var installBtn = findChild(panel, "installFoundThemeButton")
+        tryVerify(function() { return installBtn.visible && installBtn.enabled && installBtn.width > 0 }, 1000)
+        wait(20)
+        compare(installBtn.text, "Install")
+        mouseClick(installBtn)
+        compare(testHost.action, "install-url")
+        tryCompare(testHost, "busy", false, 2000)
+        compare(panel.selectedId, "trollsk")
+        compare(installBtn.text, "Apply")
+        mouseClick(installBtn)
+        compare(testHost.action, "apply")
+        tryCompare(testHost, "busy", false, 2000)
+        compare(installBtn.text, "Active")
+        verify(!installBtn.enabled)
+      }
+      function test_17_empty_search_delegates_to_install_tab() {
+        testHost.delegatedSearch = ""
+        panel.focusTarget.text = "amber"
+        wait(40)
+        compare(panel.results.length, 0)
+        var btn = findChild(panel, "delegateSearchToInstallButton")
+        verify(btn.visible && btn.enabled)
+        mouseClick(btn)
+        compare(testHost.delegatedSearch, "amber")
+        panel.focusTarget.text = "nord"
+        panel.focusTarget.forceActiveFocus()
+        wait(40)
+        keyClick(Qt.Key_Return)
+        compare(testHost.delegatedSearch, "nord")
       }
       function cleanup() { console.log("THEME TEST",qtest_results.functionName,qtest_results.failed) }
       function cleanupTestCase() { console.log("THEME UI FAIL COUNT",qtest_results.failCount);Qt.quit() }

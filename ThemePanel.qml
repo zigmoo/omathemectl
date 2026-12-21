@@ -9,6 +9,7 @@ Column {
   required property var host
   property bool favoritesOnly: false
   property string selectedId: ""
+  property string checkedUrl: ""
   property bool galleryOpen: false
   property bool renameOpen: false
   property bool copyMode: false
@@ -50,6 +51,18 @@ Column {
     return name.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "")
   }
+  function startUrlCheck() {
+    if (!root.searchIsUrl || root.host.busy) return
+    var target = search.text.trim()
+    if (target === "" || target === root.checkedUrl) return
+    root.checkedUrl = target
+    root.host.invoke("check-url", target)
+  }
+  Timer {
+    id: urlCheckTimer
+    interval: 250
+    onTriggered: root.startUrlCheck()
+  }
   Connections {
     target: root.host
     function onBusyChanged() {
@@ -80,8 +93,16 @@ Column {
         if (!root.host.failed && root.selected && root.selected.id === root.pendingRenameId) renameField.text = root.selected.name
         root.pendingRenameId = ""
       }
+      if (!root.host.busy && root.urlCandidate && root.urlCandidate.installed) {
+        for (var j = 0; j < root.host.themes.length; j++) if (root.host.themes[j].id === root.urlCandidate.id) { root.selectedId = root.urlCandidate.id; break }
+      }
+      if (!root.host.busy && root.searchIsUrl && search.text.trim() !== root.checkedUrl && !urlCheckTimer.running) {
+        urlCheckTimer.restart()
+      }
     }
   }
+  readonly property bool searchIsUrl: /^https:\/\/\S+/.test(search.text.trim())
+  readonly property var urlCandidate: checkedUrl !== "" && checkedUrl === search.text.trim() ? host.urlCandidate : null
   readonly property string selectedThemeId: selected ? selected.id : ""
   readonly property real remainingHeight: Math.max(0, root.height - currentRow.height - search.height - filters.height - details.height - divider.height - root.spacing * 5)
   onSelectedThemeIdChanged: { galleryOpen = false; renameOpen = false }
@@ -130,12 +151,34 @@ Column {
     clearLabel: root.host.text("search.clear")
     objectName: "themeSearchField"
     width: parent.width
-    maximumLength: 160
+    maximumLength: 2048
     placeholderText: root.host.text("themes.search")
     font.family: root.host.themeFont
     foreground: Commons.Color.popups.text
     selectByMouse: true
-    onTextChanged: list.positionViewAtBeginning()
+    onTextChanged: {
+      list.positionViewAtBeginning()
+      var trimmed = text.trim()
+      if (trimmed !== root.checkedUrl) root.checkedUrl = ""
+      if (/^https:\/\/\S+/.test(trimmed)) urlCheckTimer.restart()
+      else urlCheckTimer.stop()
+    }
+    onAccepted: {
+      if (root.host.busy) return
+      if (root.searchIsUrl) {
+        if (!root.urlCandidate) {
+          root.checkedUrl = text.trim()
+          root.host.invoke("check-url", root.checkedUrl)
+        } else if (!root.urlCandidate.installed) {
+          root.host.invoke("install-url", root.checkedUrl)
+        } else if (!root.urlCandidate.active) {
+          root.selectedId = root.urlCandidate.id
+          root.host.invoke("apply", root.urlCandidate.id)
+        }
+      } else if (root.results.length === 0 && text.trim() !== "" && typeof root.host.searchInstall === "function") {
+        root.host.searchInstall(text.trim())
+      }
+    }
     Keys.onEscapePressed: {
       if (text !== "") clear()
       else root.host.close()
@@ -418,8 +461,8 @@ Column {
     id: list
     objectName: "themesList"
     width: parent.width
-    height: root.galleryOpen ? 0 : root.remainingHeight
-    visible: !root.galleryOpen
+    height: (root.galleryOpen || root.searchIsUrl) ? 0 : root.remainingHeight
+    visible: !root.galleryOpen && !root.searchIsUrl
     model: root.results
     clip: true
     spacing: Style.space(4)
@@ -506,16 +549,118 @@ Column {
         }
       }
     }
-    Text {
+    Column {
       anchors.centerIn: parent
       width: parent.width
+      spacing: Style.space(8)
       visible: root.results.length === 0 && !root.host.busy
-      text: root.host.text("themes.empty")
+      Text {
+        width: parent.width
+        text: root.host.text("themes.empty")
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        color: Commons.Color.popups.text
+        font.family: root.host.themeFont
+        font.pixelSize: Style.font.body
+      }
+      Ui.Button {
+        objectName: "delegateSearchToInstallButton"
+        visible: search.text.trim() !== "" && typeof root.host.searchInstall === "function"
+        text: root.host.text("themes.searchInInstall")
+        fontFamily: root.host.themeFont
+        foreground: Commons.Color.accent
+        focusable: true
+        onClicked: root.host.searchInstall(search.text.trim())
+      }
+    }
+  }
+  Column {
+    id: urlPrompt
+    objectName: "themeSearchUrlPrompt"
+    width: parent.width
+    height: visible ? root.remainingHeight : 0
+    visible: !root.galleryOpen && root.searchIsUrl
+    spacing: Style.space(8)
+    Text {
+      visible: root.urlCandidate !== null
+      width: parent.width
+      text: root.urlCandidate ? root.urlCandidate.name : ""
       textFormat: Text.PlainText
-      wrapMode: Text.WordWrap
+      elide: Text.ElideRight
       color: Commons.Color.popups.text
       font.family: root.host.themeFont
       font.pixelSize: Style.font.body
+      font.bold: true
+    }
+    Text {
+      visible: root.urlCandidate !== null && root.urlCandidate.repo !== ""
+      width: parent.width
+      text: root.urlCandidate ? root.urlCandidate.repo : ""
+      textFormat: Text.PlainText
+      elide: Text.ElideRight
+      color: Qt.alpha(Commons.Color.popups.text, 0.7)
+      font.family: root.host.themeFont
+      font.pixelSize: Style.font.caption
+    }
+    Text {
+      width: parent.width
+      text: root.urlCandidate
+        ? (root.urlCandidate.active ? root.host.text("themes.urlActive").arg(root.urlCandidate.name)
+          : root.urlCandidate.installed ? root.host.text("themes.urlInstalled").arg(root.urlCandidate.name)
+          : root.host.text("themes.urlFound").arg(root.urlCandidate.name))
+        : (root.host.busy || urlCheckTimer.running || root.checkedUrl !== search.text.trim())
+          ? root.host.text("working.check-url")
+          : (root.host.message || root.host.text("themes.urlNotFound"))
+      textFormat: Text.PlainText
+      wrapMode: Text.WordWrap
+      color: !root.urlCandidate && root.host.failed ? Commons.Color.urgent : Qt.alpha(Commons.Color.popups.text, 0.75)
+      font.family: root.host.themeFont
+      font.pixelSize: Style.font.caption
+    }
+    Row {
+      spacing: Style.space(6)
+      Ui.Button {
+        objectName: "checkThemeUrlButton"
+        visible: root.urlCandidate === null && !root.host.busy && !urlCheckTimer.running && root.checkedUrl === search.text.trim()
+        text: root.host.text("themes.checkUrl")
+        fontFamily: root.host.themeFont
+        foreground: Commons.Color.accent
+        focusable: true
+        enabled: !root.host.busy
+        onClicked: {
+          root.checkedUrl = ""
+          root.startUrlCheck()
+        }
+      }
+      Ui.Button {
+        objectName: "installFoundThemeButton"
+        visible: root.urlCandidate !== null
+        text: !root.urlCandidate ? ""
+          : root.urlCandidate.active ? root.host.text("themes.active")
+          : root.urlCandidate.installed ? root.host.text("themes.apply")
+          : root.host.text("install.action")
+        fontFamily: root.host.themeFont
+        foreground: Commons.Color.accent
+        focusable: true
+        enabled: !root.host.busy && root.urlCandidate !== null && !root.urlCandidate.active
+        onClicked: {
+          if (root.urlCandidate.installed) {
+            root.selectedId = root.urlCandidate.id
+            root.host.invoke("apply", root.urlCandidate.id)
+          } else {
+            root.host.invoke("install-url", root.checkedUrl)
+          }
+        }
+      }
+      Ui.Button {
+        objectName: "clearThemeUrlButton"
+        text: root.host.text("install.clear")
+        fontFamily: root.host.themeFont
+        foreground: Commons.Color.popups.text
+        focusable: true
+        enabled: !root.host.busy
+        onClicked: { search.clear(); search.forceActiveFocus() }
+      }
     }
   }
   BackgroundBrowser {

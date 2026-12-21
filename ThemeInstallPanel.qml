@@ -52,6 +52,10 @@ Column {
     invoke("catalog", "", false)
     Qt.callLater(function() { if (root.visible) search.forceActiveFocus() })
   }
+  function setSearch(query) {
+    search.text = query || ""
+    Qt.callLater(function() { if (root.visible) search.forceActiveFocus() })
+  }
   onVisibleChanged: if (visible) Qt.callLater(root.activate)
   Connections {
     target: root.host
