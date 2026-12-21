@@ -16,8 +16,8 @@ Ui.BarWidget {
     return direct || bridgeService
   }
   readonly property var hostWindow: icon.QsWindow.window
-  implicitWidth: icon.implicitWidth
-  implicitHeight: icon.implicitHeight
+  implicitWidth: root.vertical ? root.barSize : icon.implicitWidth
+  implicitHeight: root.vertical ? icon.implicitHeight : root.barSize
 
   function syncAttachment() {
     var nextService = hostWindow && bar ? service : null
