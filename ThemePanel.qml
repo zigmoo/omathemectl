@@ -639,10 +639,12 @@ Column {
         }
       }
       Ui.Button {
+        id: installFoundButton
         objectName: "installFoundThemeButton"
         visible: root.urlCandidate !== null
+        readonly property bool installing: root.installingUrl && root.host.busy
         text: !root.urlCandidate ? ""
-          : root.installingUrl && root.host.busy ? root.host.text("install.installingButton")
+          : installing ? root.host.text("install.installingButton")
           : root.urlCandidate.active ? root.host.text("themes.active")
           : root.urlCandidate.installed ? root.host.text("themes.apply")
           : root.host.text("install.action")
@@ -650,6 +652,13 @@ Column {
         foreground: Commons.Color.accent
         focusable: true
         enabled: !root.host.busy && root.urlCandidate !== null && !root.urlCandidate.active
+        onInstallingChanged: if (!installing) opacity = 1
+        SequentialAnimation on opacity {
+          running: installFoundButton.installing && Style.duration(700) > 0
+          loops: Animation.Infinite
+          NumberAnimation { to: 0.45; duration: Style.duration(700); easing.type: Easing.InOutSine }
+          NumberAnimation { to: 1.0; duration: Style.duration(700); easing.type: Easing.InOutSine }
+        }
         onClicked: {
           if (root.urlCandidate.installed) {
             root.selectedId = root.urlCandidate.id

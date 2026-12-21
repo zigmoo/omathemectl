@@ -150,11 +150,19 @@ Column {
     Ui.Button {
       id: searchUrlInstall
       objectName: "confirmSearchUrlInstallButton"
+      readonly property bool installing: root.busy && root.action === "install-url"
       text: root.busy ? root.host.text(root.action === "install-url" ? "install.installingButton" : "install.working") : root.installedTheme ? root.host.text(root.installedTheme.active ? "themes.active" : "themes.apply") : root.host.text("install.action")
       fontFamily: root.host.themeFont
       foreground: Commons.Color.accent
       focusable: true
       enabled: !root.busy && !root.host.busy && (root.installedTheme ? !root.installedTheme.active : root.searchIsUrl)
+      onInstallingChanged: if (!installing) opacity = 1
+      SequentialAnimation on opacity {
+        running: searchUrlInstall.installing && Style.duration(700) > 0
+        loops: Animation.Infinite
+        NumberAnimation { to: 0.45; duration: Style.duration(700); easing.type: Easing.InOutSine }
+        NumberAnimation { to: 1.0; duration: Style.duration(700); easing.type: Easing.InOutSine }
+      }
       onClicked: root.invoke(root.installedTheme ? "url-apply" : "install-url", root.installedTheme ? root.installedTheme.id : search.text.trim(), false)
     }
   }
@@ -188,11 +196,19 @@ Column {
     Ui.Button {
       id: urlInstall
       objectName: "confirmThemeUrlInstallButton"
+      readonly property bool installing: root.busy && root.action === "install-url"
       text: root.busy ? root.host.text(root.action === "install-url" ? "install.installingButton" : "install.working") : root.installedTheme ? root.host.text(root.installedTheme.active ? "themes.active" : "themes.apply") : root.host.text("install.action")
       fontFamily: root.host.themeFont
       foreground: Commons.Color.accent
       focusable: true
       enabled: !root.busy && !root.host.busy && (root.installedTheme ? !root.installedTheme.active : /^https:\/\/\S+/.test(urlField.text.trim()))
+      onInstallingChanged: if (!installing) opacity = 1
+      SequentialAnimation on opacity {
+        running: urlInstall.installing && Style.duration(700) > 0
+        loops: Animation.Infinite
+        NumberAnimation { to: 0.45; duration: Style.duration(700); easing.type: Easing.InOutSine }
+        NumberAnimation { to: 1.0; duration: Style.duration(700); easing.type: Easing.InOutSine }
+      }
       onClicked: root.invoke(root.installedTheme ? "url-apply" : "install-url", root.installedTheme ? root.installedTheme.id : urlField.text.trim(), false)
     }
   }
@@ -268,12 +284,20 @@ Column {
           Ui.Button {
             id: installButton
             objectName: "catalogInstallButton"
+            readonly property bool installing: root.pendingId === row.modelData.id && root.action === "catalog-install"
             text: root.pendingId === row.modelData.id ? root.host.text(root.action === "catalog-install" ? "install.installingButton" : "install.working")
               : root.host.text(row.modelData.active ? "themes.active" : row.modelData.installed ? "themes.apply" : "install.action")
             fontFamily: root.host.themeFont
             foreground: Commons.Color.accent
             focusable: true
             enabled: !root.busy && !root.host.busy && !row.modelData.active
+            onInstallingChanged: if (!installing) opacity = 1
+            SequentialAnimation on opacity {
+              running: installButton.installing && Style.duration(700) > 0
+              loops: Animation.Infinite
+              NumberAnimation { to: 0.45; duration: Style.duration(700); easing.type: Easing.InOutSine }
+              NumberAnimation { to: 1.0; duration: Style.duration(700); easing.type: Easing.InOutSine }
+            }
             onClicked: root.invoke(row.modelData.installed ? "catalog-apply" : "catalog-install", row.modelData.id, false)
           }
         }
