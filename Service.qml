@@ -240,6 +240,7 @@ Item {
       objectName: "managerFrame"
       anchors.fill: parent
       spacing: Style.space(10)
+      EditorShortcuts { active: panel.open }
       RuntimeCheck {
         id: runtime
         host: root
