@@ -8,6 +8,11 @@ if($action==='catalog-apply')$saved['active']=true;
 if($action==='install-url')$saved['urlInstalled']=true;
 if($action==='url-apply')$saved['urlActive']=true;
 file_put_contents($file,json_encode($saved));
+if($action==='check-url'){
+ $img1='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+ $img2='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+ echo json_encode(['ok'=>true,'urlCandidate'=>['id'=>'direct-theme','name'=>'Trollsk','repo'=>'https://github.com/bjarneo/omarchy-trollsk-theme','preview'=>$img1,'previews'=>[['label'=>'Nøkken','url'=>$img1],['label'=>'Omarchy','url'=>$img2]],'palette'=>[['name'=>'accent','color'=>'#a3b385']],'installed'=>!empty($saved['urlInstalled']),'active'=>!empty($saved['urlActive'])],'message'=>'Found Trollsk.']);exit;
+}
 if(in_array($action,['install-url','url-apply'],true)){
  echo json_encode(['ok'=>true,'installedTheme'=>['id'=>'direct-theme','name'=>'Direct Theme','active'=>!empty($saved['urlActive'])],'message'=>'Confirmed']);exit;
 }

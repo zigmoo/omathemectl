@@ -147,6 +147,7 @@ Item {
             name: result.installedTheme.name,
             repo: root.urlCandidate ? root.urlCandidate.repo : "",
             preview: root.urlCandidate ? root.urlCandidate.preview : "",
+            previews: root.urlCandidate && root.urlCandidate.previews ? root.urlCandidate.previews : [],
             palette: root.urlCandidate ? root.urlCandidate.palette : [],
             installed: true,
             active: result.installedTheme.active

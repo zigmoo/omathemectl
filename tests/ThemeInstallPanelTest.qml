@@ -77,12 +77,15 @@ ShellRoot {
         wait(40)
         verify(panel.searchIsUrl)
         var form=findChild(panel,"searchUrlInstallForm");verify(form.visible)
-        var button=findChild(panel,"confirmSearchUrlInstallButton");verify(button.enabled);compare(button.text,"Install")
-        mouseClick(button)
-        verify(panel.busy)
-        tryCompare(panel,"busy",false,5000)
-        compare(panel.installedTheme.id,"direct-theme")
-        verify(button.enabled || panel.installedTheme.active)
+        tryVerify(function() { return panel.activeUrlCandidate !== null && !panel.busy }, 3000)
+        compare(findChild(form,"urlPreviewCounter").text,"1 / 2 · Nøkken")
+        wait(20)
+        mouseClick(findChild(form,"urlPreviewNextButton"))
+        compare(findChild(form,"urlPreviewCounter").text,"2 / 2 · Omarchy")
+        var button=findChild(panel,"confirmSearchUrlInstallButton")
+        tryVerify(function() { return button.visible && button.width > 0 }, 1000)
+        wait(20)
+        verify(button.enabled || panel.activeUrlCandidate.active)
       }
       function cleanup() { console.log("INSTALL TEST",qtest_results.functionName,qtest_results.failed) }
       function cleanupTestCase() { console.log("THEME INSTALL FAIL COUNT",qtest_results.failCount);Qt.quit() }

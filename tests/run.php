@@ -358,6 +358,7 @@ $tests['Pristine URLs resolve wallpaper fragments and scheme names to GitHub the
     $entry=OmaThemeCtl\resolveThemeUrl('https://bjarneo.github.io/pristine/#omarchy',$fetch);
     eq($entry['themeId'],'trollsk');eq($entry['name'],'Trollsk');eq($entry['repo'],'https://github.com/bjarneo/omarchy-trollsk-theme');
     eq($entry['previewUrl'],'https://bjarneo.github.io/pristine/previews/omarchy-small.webp');
+    eq(count($entry['previewUrls']),2);eq($entry['previewUrls'][0]['id'],'omarchy');eq($entry['previewUrls'][1]['id'],'skogtroll');
     eq(count($entry['palette']),2);eq($entry['palette'][0]['color'],'#131918');
     $byScheme=OmaThemeCtl\resolveThemeUrl('https://bjarneo.github.io/pristine/#trollsk',$fetch);
     eq($byScheme['themeId'],'trollsk');eq($byScheme['repo'],'https://github.com/bjarneo/omarchy-trollsk-theme');

@@ -30,19 +30,28 @@ function pristineThemeFromHtml(string $html, string $fragment): array {
         if(preg_match_all('~background:\s*(#[0-9A-Fa-f]{6})\b~',$section,$colors)){
             foreach(array_slice(array_values(array_unique($colors[1])),0,8) as $idx=>$hex) $swatches[]=['name'=>'color'.($idx+1),'color'=>$hex];
         }
-        $matchedTile=false; $matchedPreview=''; $firstPreview='';
+        $matchedTile=false; $matchedPreview=''; $firstPreview=''; $tilePreviews=[]; $matchedIndex=-1;
         if(preg_match_all('~<button\b[^>]*\bdata-id=([\'"])([A-Za-z0-9_-]+)\1[^>]*>(.*?)</button>~si',$section,$buttons,PREG_SET_ORDER)){
             foreach($buttons as $btn){
                 $img='';
                 if(preg_match('~\bsrc=([\'"])(\./previews/[A-Za-z0-9_.-]+\.(?:webp|png|jpe?g))\1~i',$btn[3],$imgMatch)) $img=PRISTINE_URL.ltrim($imgMatch[2],'./');
+                $label=trim(preg_replace('/\s+/u',' ',html_entity_decode(strip_tags($btn[3]),ENT_QUOTES|ENT_HTML5,'UTF-8')));
+                if($label==='')$label=$btn[2];
                 if($firstPreview===''&&$img!=='') $firstPreview=$img;
-                if(strtolower($btn[2])===$needle){$matchedTile=true;$matchedPreview=$img;break;}
+                if($img!==''&&count($tilePreviews)<12) $tilePreviews[]=['id'=>strtolower($btn[2]),'label'=>substr($label,0,120),'url'=>$img];
+                if(strtolower($btn[2])===$needle){$matchedTile=true;$matchedPreview=$img;$matchedIndex=count($tilePreviews)-1;}
             }
+        }
+        if($matchedIndex>0&&isset($tilePreviews[$matchedIndex])){
+            $picked=$tilePreviews[$matchedIndex];
+            array_splice($tilePreviews,$matchedIndex,1);
+            array_unshift($tilePreviews,$picked);
         }
         $entry=themeFromUrl($repo);
         if($displayName!=='')$entry['name']=substr($displayName,0,240);
         if($swatches)$entry['palette']=$swatches;
         if($matchedPreview!==''||$firstPreview!=='')$entry['previewUrl']=$matchedPreview!==''?$matchedPreview:$firstPreview;
+        if($tilePreviews)$entry['previewUrls']=$tilePreviews;
         if($matchedTile)return $entry;
         $schemeSlug=strtolower(trim((string)preg_replace('/[^a-z0-9]+/i','-',$displayName),'-'));
         if($bySlug===null&&($needle===$entry['themeId']||($schemeSlug!==''&&$needle===$schemeSlug)))$bySlug=$entry;
@@ -107,21 +116,35 @@ function themeUrlAction(string $action,?string $value,?callable $fetchPristine=n
             $active=$installed&&currentTheme()===$entry['themeId'];
             $name=$entry['name'];
             $preview='';
+            $previews=[];
             $colors=$entry['palette']??[];
             if($installed){
                 try{
                     $saved=settings();$found=findTheme($entry['themeId'],$saved);
                     $name=$found['name'];$preview=$found['preview'];if($found['palette'])$colors=$found['palette'];
+                    foreach(array_slice(themeBackgrounds($found)['items']??[],0,12) as $bg){
+                        $previews[]=['label'=>$bg['name'],'url'=>$bg['url']];
+                    }
+                    if($previews&&$preview==='')$preview=$previews[0]['url'];
                 }catch(\Throwable){}
-            }else{
-                if($fetchPristine===null){
-                    if(!empty($entry['previewUrl']))$preview=cacheUrlPreviewImage($entry['previewUrl']);
-                    $remotePalette=fetchGithubPreviewPalette($entry['repo']);
-                    if($remotePalette)$colors=$remotePalette;
+            }
+            if(!$previews&&$fetchPristine===null){
+                foreach(array_slice($entry['previewUrls']??[],0,12) as $item){
+                    $cached=cacheUrlPreviewImage($item['url']);
+                    if($cached!=='')$previews[]=['label'=>$item['label'],'url'=>$cached];
+                }
+                if($previews)$preview=$previews[0]['url'];
+                elseif(!empty($entry['previewUrl'])){
+                    $preview=cacheUrlPreviewImage($entry['previewUrl']);
+                    if($preview!=='')$previews[]=['label'=>$name,'url'=>$preview];
                 }
             }
+            if(!$installed&&$fetchPristine===null){
+                $remotePalette=fetchGithubPreviewPalette($entry['repo']);
+                if($remotePalette)$colors=$remotePalette;
+            }
             $message=$active?$name.' is already active.':($installed?$name.' is already installed. Click Apply when ready.':'Found '.$name.'. Click Install to add it.');
-            return ['urlCandidate'=>['id'=>$entry['themeId'],'name'=>$name,'repo'=>$entry['repo'],'preview'=>$preview,'palette'=>$colors,'installed'=>$installed,'active'=>$active],'message'=>$message];
+            return ['urlCandidate'=>['id'=>$entry['themeId'],'name'=>$name,'repo'=>$entry['repo'],'preview'=>$preview,'previews'=>$previews,'palette'=>$colors,'installed'=>$installed,'active'=>$active],'message'=>$message];
         }
         if($action==='install-url'){$entry=resolveThemeUrl($value,$fetchPristine);$message=installCatalogTheme($entry);$id=$entry['themeId'];}
         elseif($action==='url-apply'){$saved=settings();$theme=findTheme($value??'',$saved);$id=$theme['id'];$message=applyTheme($id,$saved);}

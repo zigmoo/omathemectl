@@ -19,8 +19,11 @@ Column {
   property bool working: false
   property bool urlOpen: false
   property var installedTheme: null
+  property var urlCandidate: null
+  property string checkedUrl: ""
   readonly property bool busy: working || process.running
   readonly property bool searchIsUrl: /^https:\/\/\S+/.test(search.text.trim())
+  readonly property var activeUrlCandidate: checkedUrl !== "" && checkedUrl === search.text.trim() ? urlCandidate : null
   readonly property Item focusTarget: search
   readonly property var results: {
     var terms = search.text.toLowerCase().trim().split(/\s+/).filter(function(term) { return term !== "" })
@@ -38,7 +41,7 @@ Column {
     action = operation
     pendingId = pid || ""
     failed = false
-    message = host.text(operation === "catalog-install" || operation === "install-url" ? "install.installing" : operation === "catalog-apply" || operation === "url-apply" ? "install.applying" : operation === "catalog-source" ? "install.opening" : "install.loading")
+    message = host.text(operation === "check-url" ? "working.check-url" : operation === "catalog-install" || operation === "install-url" ? "install.installing" : operation === "catalog-apply" || operation === "url-apply" ? "install.applying" : operation === "catalog-source" ? "install.opening" : "install.loading")
     var argv = (host.helperPrefix || ["php", "-n"]).concat([host.helper, operation])
     if (pid) argv.push(pid)
     if (refresh) argv.push("--refresh")
@@ -55,6 +58,24 @@ Column {
   function setSearch(query) {
     search.text = query || ""
     Qt.callLater(function() { if (root.visible) search.forceActiveFocus() })
+  }
+  function startUrlCheck() {
+    if (!root.searchIsUrl || root.urlOpen || root.busy || root.host.busy) return
+    var target = search.text.trim()
+    if (target === "" || target === root.checkedUrl) return
+    root.checkedUrl = target
+    root.urlCandidate = null
+    root.invoke("check-url", target, false)
+  }
+  Timer {
+    id: urlCheckTimer
+    interval: 250
+    onTriggered: root.startUrlCheck()
+  }
+  onBusyChanged: {
+    if (!busy && !host.busy && searchIsUrl && !urlOpen && search.text.trim() !== checkedUrl && !urlCheckTimer.running) {
+      urlCheckTimer.restart()
+    }
   }
   onVisibleChanged: if (visible) Qt.callLater(root.activate)
   Connections {
@@ -76,7 +97,24 @@ Column {
           root.fetchedAt = result.fetchedAt || ""
           root.loaded = true
         }
-        if (result.installedTheme) root.installedTheme = result.installedTheme
+        if (result.urlCandidate !== undefined) root.urlCandidate = result.urlCandidate
+        if (result.installedTheme) {
+          root.installedTheme = result.installedTheme
+          if (root.urlCandidate && root.urlCandidate.id === result.installedTheme.id) {
+            root.urlCandidate = Object.assign({}, root.urlCandidate, { installed: true, active: result.installedTheme.active })
+          } else if (root.searchIsUrl && !root.urlOpen) {
+            root.urlCandidate = {
+              id: result.installedTheme.id,
+              name: result.installedTheme.name,
+              repo: root.urlCandidate ? root.urlCandidate.repo : "",
+              preview: root.urlCandidate ? root.urlCandidate.preview : "",
+              previews: root.urlCandidate && root.urlCandidate.previews ? root.urlCandidate.previews : [],
+              palette: root.urlCandidate ? root.urlCandidate.palette : [],
+              installed: true,
+              active: result.installedTheme.active
+            }
+          }
+        }
         if (result.ok && ["catalog-install", "catalog-apply", "install-url", "url-apply"].indexOf(root.action) !== -1) root.themesChanged()
       } catch (error) {
         root.failed = true
@@ -99,9 +137,20 @@ Column {
     selectByMouse: true
     onTextChanged: {
       list.positionViewAtBeginning()
-      if (!root.urlOpen) root.installedTheme = null
+      var trimmed = text.trim()
+      if (!root.urlOpen) {
+        root.installedTheme = null
+        if (trimmed !== root.checkedUrl) root.checkedUrl = ""
+        if (/^https:\/\/\S+/.test(trimmed)) urlCheckTimer.restart()
+        else urlCheckTimer.stop()
+      }
     }
-    onAccepted: if (root.searchIsUrl && !root.urlOpen && searchUrlInstall.enabled) root.invoke(root.installedTheme ? "url-apply" : "install-url", root.installedTheme ? root.installedTheme.id : search.text.trim(), false)
+    onAccepted: {
+      if (!root.searchIsUrl || root.urlOpen || root.busy || root.host.busy) return
+      if (!root.activeUrlCandidate) { root.checkedUrl = ""; root.startUrlCheck() }
+      else if (!root.activeUrlCandidate.installed) root.invoke("install-url", root.checkedUrl, false)
+      else if (!root.activeUrlCandidate.active) root.invoke("url-apply", root.activeUrlCandidate.id, false)
+    }
     Keys.onEscapePressed: {
       if (text !== "") clear()
       else root.host.close()
@@ -111,6 +160,7 @@ Column {
   Row {
     id: filters
     width: parent.width
+    visible: !root.searchIsUrl || root.urlOpen
     spacing: Style.space(8)
     Ui.Button {
       objectName: "installThemeUrlButton"
@@ -132,39 +182,25 @@ Column {
     }
 
   }
-  Column {
+  UrlThemePreviewCard {
     id: searchUrlForm
     objectName: "searchUrlInstallForm"
+    host: root.host
     width: parent.width
     visible: root.searchIsUrl && !root.urlOpen
-    spacing: Style.space(6)
-    Text {
-      width: parent.width
-      text: root.installedTheme ? root.host.text("install.urlInstalled").arg(root.installedTheme.name) : root.host.text("install.urlHelp")
-      textFormat: Text.PlainText
-      wrapMode: Text.WordWrap
-      font.family: root.host.themeFont
-      font.pixelSize: Style.font.caption
-      color: Qt.alpha(Commons.Color.popups.text, 0.7)
-    }
-    Ui.Button {
-      id: searchUrlInstall
-      objectName: "confirmSearchUrlInstallButton"
-      readonly property bool installing: root.busy && root.action === "install-url"
-      text: root.busy ? root.host.text(root.action === "install-url" ? "install.installingButton" : "install.working") : root.installedTheme ? root.host.text(root.installedTheme.active ? "themes.active" : "themes.apply") : root.host.text("install.action")
-      fontFamily: root.host.themeFont
-      foreground: Commons.Color.accent
-      focusable: true
-      enabled: !root.busy && !root.host.busy && (root.installedTheme ? !root.installedTheme.active : root.searchIsUrl)
-      onInstallingChanged: if (!installing) opacity = 1
-      SequentialAnimation on opacity {
-        running: searchUrlInstall.installing && Style.duration(700) > 0
-        loops: Animation.Infinite
-        NumberAnimation { to: 0.45; duration: Style.duration(700); easing.type: Easing.InOutSine }
-        NumberAnimation { to: 1.0; duration: Style.duration(700); easing.type: Easing.InOutSine }
-      }
-      onClicked: root.invoke(root.installedTheme ? "url-apply" : "install-url", root.installedTheme ? root.installedTheme.id : search.text.trim(), false)
-    }
+    candidate: root.activeUrlCandidate
+    checking: root.busy || urlCheckTimer.running || root.checkedUrl !== search.text.trim()
+    installing: root.action === "install-url"
+    busy: root.busy || root.host.busy
+    failed: root.failed
+    errorMessage: root.message
+    actionObjectName: "confirmSearchUrlInstallButton"
+    checkObjectName: "checkSearchUrlButton"
+    clearObjectName: "clearSearchUrlButton"
+    onCheckRequested: { root.checkedUrl = ""; root.startUrlCheck() }
+    onInstallRequested: root.invoke("install-url", root.checkedUrl, false)
+    onApplyRequested: root.invoke("url-apply", root.activeUrlCandidate.id, false)
+    onClearRequested: { search.clear(); search.forceActiveFocus() }
   }
   Column {
     id: urlForm
@@ -215,6 +251,7 @@ Column {
   Text {
     id: summary
     width: parent.width
+    visible: !(root.searchIsUrl && !root.urlOpen)
     text: root.host.text("install.count").arg(Commons.I18n.formatNumber(root.results.length))
       + (root.fetchedAt ? " · " + root.host.text("install.refreshed").arg(new Date(root.fetchedAt).toLocaleString(Qt.locale(Commons.I18n.formatLocale), Locale.ShortFormat)) : "")
     textFormat: Text.PlainText
@@ -226,6 +263,7 @@ Column {
   Text {
     id: help
     width: parent.width
+    visible: !(root.searchIsUrl && !root.urlOpen)
     text: root.host.text("install.help")
     textFormat: Text.PlainText
     wrapMode: Text.WordWrap
@@ -233,12 +271,13 @@ Column {
     font.family: root.host.themeFont
     font.pixelSize: Style.font.caption
   }
-  Ui.PanelSeparator { id: divider; width: parent.width; foreground: Commons.Color.popups.text }
+  Ui.PanelSeparator { id: divider; width: parent.width; visible: !(root.searchIsUrl && !root.urlOpen); foreground: Commons.Color.popups.text }
   ListView {
     id: list
     objectName: "installResultsList"
     width: parent.width
-    height: Math.max(0, root.height - search.height - filters.height - summary.height - help.height - divider.height - status.height - root.spacing * 6 - (urlForm.visible ? urlForm.height + root.spacing : 0) - (searchUrlForm.visible ? searchUrlForm.height + root.spacing : 0))
+    visible: !(root.searchIsUrl && !root.urlOpen)
+    height: visible ? Math.max(0, root.height - search.height - filters.height - summary.height - help.height - divider.height - status.height - root.spacing * 6 - (urlForm.visible ? urlForm.height + root.spacing : 0)) : 0
     clip: true
     spacing: Style.space(8)
     boundsBehavior: Flickable.StopAtBounds

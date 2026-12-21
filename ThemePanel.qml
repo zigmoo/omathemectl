@@ -191,6 +191,7 @@ Column {
   Row {
     id: filters
     width: parent.width
+    visible: !root.searchIsUrl
     spacing: Style.space(6)
     Ui.Button {
       objectName: "favoritesOnlyButton"
@@ -242,14 +243,13 @@ Column {
     id: details
     objectName: "themeDetails"
     width: parent.width
+    visible: !root.searchIsUrl
     spacing: Style.space(5)
     Image {
       objectName: "themePreviewImage"
       width: parent.width
       height: Style.space(115)
-      source: root.galleryOpen && backgrounds.selectedImage ? backgrounds.selectedImage.url
-        : root.urlCandidate && !root.urlCandidate.installed ? (root.urlCandidate.preview || "")
-        : root.selected ? root.selected.preview : ""
+      source: root.galleryOpen && backgrounds.selectedImage ? backgrounds.selectedImage.url : root.selected ? root.selected.preview : ""
       asynchronous: true
       sourceSize.width: 840
       sourceSize.height: 300
@@ -260,7 +260,7 @@ Column {
       width: parent.width
       spacing: Style.space(3)
       Repeater {
-        model: root.urlCandidate && !root.urlCandidate.installed ? (root.urlCandidate.palette || []) : root.selected ? root.selected.palette : []
+        model: root.selected ? root.selected.palette : []
         Rectangle {
           required property var modelData
           width: Style.space(20)
@@ -282,7 +282,7 @@ Column {
       Text {
         width: Math.max(0, parent.width - sourceButton.width - Style.space(5))
         anchors.verticalCenter: parent.verticalCenter
-        text: root.urlCandidate && !root.urlCandidate.installed ? root.urlCandidate.name : root.selected ? root.selected.name : ""
+        text: root.selected ? root.selected.name : ""
         textFormat: Text.PlainText
         color: Commons.Color.popups.text
         elide: Text.ElideRight
@@ -294,7 +294,7 @@ Column {
         objectName: "themeSourceButton"
         iconText: "󰋽"
         tooltipText: root.selected ? root.host.text("themes.about").arg(root.selected.name) : ""
-        visible: !(root.urlCandidate && !root.urlCandidate.installed) && root.selected !== null && root.selected.sourceUrl !== ""
+        visible: root.selected !== null && root.selected.sourceUrl !== ""
         width: visible ? implicitWidth : 0
         fontFamily: root.host.themeFont
         foreground: Commons.Color.popups.text
@@ -306,7 +306,7 @@ Column {
     Text {
       objectName: "themeSourceMetadata"
       width: parent.width
-      text: root.urlCandidate && !root.urlCandidate.installed ? root.host.text("themes.urlPreview").arg(root.urlCandidate.repo) : root.selected ? root.host.metadata(root.selected) : ""
+      text: root.selected ? root.host.metadata(root.selected) : ""
       textFormat: Text.PlainText
       wrapMode: Text.WordWrap
       maximumLineCount: 3
@@ -317,7 +317,6 @@ Column {
     }
     Row {
       width: parent.width
-      visible: !(root.urlCandidate && !root.urlCandidate.installed)
       spacing: Style.space(5)
       Ui.Button {
         objectName: "browseThemeBackgroundsButton"
@@ -462,7 +461,7 @@ Column {
       }
     }
   }
-  Ui.PanelSeparator { id: divider; width: parent.width; foreground: Commons.Color.popups.text }
+  Ui.PanelSeparator { id: divider; width: parent.width; visible: !root.searchIsUrl; foreground: Commons.Color.popups.text }
   ListView {
     id: list
     objectName: "themesList"
@@ -580,105 +579,22 @@ Column {
       }
     }
   }
-  Column {
+  UrlThemePreviewCard {
     id: urlPrompt
     objectName: "themeSearchUrlPrompt"
+    host: root.host
     width: parent.width
-    height: visible ? root.remainingHeight : 0
     visible: !root.galleryOpen && root.searchIsUrl
-    spacing: Style.space(8)
-    Text {
-      visible: root.urlCandidate !== null
-      width: parent.width
-      text: root.urlCandidate ? root.urlCandidate.name : ""
-      textFormat: Text.PlainText
-      elide: Text.ElideRight
-      color: Commons.Color.popups.text
-      font.family: root.host.themeFont
-      font.pixelSize: Style.font.body
-      font.bold: true
-    }
-    Text {
-      visible: root.urlCandidate !== null && root.urlCandidate.repo !== ""
-      width: parent.width
-      text: root.urlCandidate ? root.urlCandidate.repo : ""
-      textFormat: Text.PlainText
-      elide: Text.ElideRight
-      color: Qt.alpha(Commons.Color.popups.text, 0.7)
-      font.family: root.host.themeFont
-      font.pixelSize: Style.font.caption
-    }
-    Text {
-      width: parent.width
-      text: root.urlCandidate
-        ? (root.urlCandidate.active ? root.host.text("themes.urlActive").arg(root.urlCandidate.name)
-          : root.urlCandidate.installed ? root.host.text("themes.urlInstalled").arg(root.urlCandidate.name)
-          : root.host.text("themes.urlFound").arg(root.urlCandidate.name))
-        : (root.host.busy || urlCheckTimer.running || root.checkedUrl !== search.text.trim())
-          ? root.host.text("working.check-url")
-          : (root.host.message || root.host.text("themes.urlNotFound"))
-      textFormat: Text.PlainText
-      wrapMode: Text.WordWrap
-      color: !root.urlCandidate && root.host.failed ? Commons.Color.urgent : Qt.alpha(Commons.Color.popups.text, 0.75)
-      font.family: root.host.themeFont
-      font.pixelSize: Style.font.caption
-    }
-    Row {
-      spacing: Style.space(6)
-      Ui.Button {
-        objectName: "checkThemeUrlButton"
-        visible: root.urlCandidate === null && !root.host.busy && !urlCheckTimer.running && root.checkedUrl === search.text.trim()
-        text: root.host.text("themes.checkUrl")
-        fontFamily: root.host.themeFont
-        foreground: Commons.Color.accent
-        focusable: true
-        enabled: !root.host.busy
-        onClicked: {
-          root.checkedUrl = ""
-          root.startUrlCheck()
-        }
-      }
-      Ui.Button {
-        id: installFoundButton
-        objectName: "installFoundThemeButton"
-        visible: root.urlCandidate !== null
-        readonly property bool installing: root.installingUrl && root.host.busy
-        text: !root.urlCandidate ? ""
-          : installing ? root.host.text("install.installingButton")
-          : root.urlCandidate.active ? root.host.text("themes.active")
-          : root.urlCandidate.installed ? root.host.text("themes.apply")
-          : root.host.text("install.action")
-        fontFamily: root.host.themeFont
-        foreground: Commons.Color.accent
-        focusable: true
-        enabled: !root.host.busy && root.urlCandidate !== null && !root.urlCandidate.active
-        onInstallingChanged: if (!installing) opacity = 1
-        SequentialAnimation on opacity {
-          running: installFoundButton.installing && Style.duration(700) > 0
-          loops: Animation.Infinite
-          NumberAnimation { to: 0.45; duration: Style.duration(700); easing.type: Easing.InOutSine }
-          NumberAnimation { to: 1.0; duration: Style.duration(700); easing.type: Easing.InOutSine }
-        }
-        onClicked: {
-          if (root.urlCandidate.installed) {
-            root.selectedId = root.urlCandidate.id
-            root.host.invoke("apply", root.urlCandidate.id)
-          } else {
-            root.installingUrl = true
-            root.host.invoke("install-url", root.checkedUrl)
-          }
-        }
-      }
-      Ui.Button {
-        objectName: "clearThemeUrlButton"
-        text: root.host.text("install.clear")
-        fontFamily: root.host.themeFont
-        foreground: Commons.Color.popups.text
-        focusable: true
-        enabled: !root.host.busy
-        onClicked: { search.clear(); search.forceActiveFocus() }
-      }
-    }
+    candidate: root.urlCandidate
+    checking: root.host.busy || urlCheckTimer.running || root.checkedUrl !== search.text.trim()
+    installing: root.installingUrl
+    busy: root.host.busy
+    failed: root.host.failed
+    errorMessage: root.host.message
+    onCheckRequested: { root.checkedUrl = ""; root.startUrlCheck() }
+    onInstallRequested: { root.installingUrl = true; root.host.invoke("install-url", root.checkedUrl) }
+    onApplyRequested: { root.selectedId = root.urlCandidate.id; root.host.invoke("apply", root.urlCandidate.id) }
+    onClearRequested: { search.clear(); search.forceActiveFocus() }
   }
   BackgroundBrowser {
     id: backgrounds
