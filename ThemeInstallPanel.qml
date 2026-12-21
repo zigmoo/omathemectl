@@ -150,7 +150,7 @@ Column {
     Ui.Button {
       id: searchUrlInstall
       objectName: "confirmSearchUrlInstallButton"
-      text: root.busy ? root.host.text("install.working") : root.installedTheme ? root.host.text(root.installedTheme.active ? "themes.active" : "themes.apply") : root.host.text("install.action")
+      text: root.busy ? root.host.text(root.action === "install-url" ? "install.installingButton" : "install.working") : root.installedTheme ? root.host.text(root.installedTheme.active ? "themes.active" : "themes.apply") : root.host.text("install.action")
       fontFamily: root.host.themeFont
       foreground: Commons.Color.accent
       focusable: true
@@ -188,7 +188,7 @@ Column {
     Ui.Button {
       id: urlInstall
       objectName: "confirmThemeUrlInstallButton"
-      text: root.busy ? root.host.text("install.working") : root.installedTheme ? root.host.text(root.installedTheme.active ? "themes.active" : "themes.apply") : root.host.text("install.action")
+      text: root.busy ? root.host.text(root.action === "install-url" ? "install.installingButton" : "install.working") : root.installedTheme ? root.host.text(root.installedTheme.active ? "themes.active" : "themes.apply") : root.host.text("install.action")
       fontFamily: root.host.themeFont
       foreground: Commons.Color.accent
       focusable: true
@@ -268,7 +268,7 @@ Column {
           Ui.Button {
             id: installButton
             objectName: "catalogInstallButton"
-            text: root.pendingId === row.modelData.id ? root.host.text("install.working")
+            text: root.pendingId === row.modelData.id ? root.host.text(root.action === "catalog-install" ? "install.installingButton" : "install.working")
               : root.host.text(row.modelData.active ? "themes.active" : row.modelData.installed ? "themes.apply" : "install.action")
             fontFamily: root.host.themeFont
             foreground: Commons.Color.accent

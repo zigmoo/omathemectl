@@ -282,6 +282,8 @@ ShellRoot {
         compare(installBtn.text, "Install")
         mouseClick(installBtn)
         compare(testHost.action, "install-url")
+        verify(!installBtn.enabled)
+        compare(installBtn.text, "Installing…")
         tryCompare(testHost, "busy", false, 2000)
         compare(panel.selectedId, "trollsk")
         compare(installBtn.text, "Apply")

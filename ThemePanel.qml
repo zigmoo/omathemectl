@@ -21,6 +21,7 @@ Column {
   readonly property bool copyFolderTaken: copyFolderId !== "" && host.themes.some(function(theme) { return theme.id === copyFolderId })
   property string pendingCopyId: ""
   property string pendingRenameId: ""
+  property bool installingUrl: false
   property var pendingFavorites: ({})
   property string favoriteInFlight: ""
   function favoritePending(id) { return pendingFavorites[id] !== undefined }
@@ -93,6 +94,7 @@ Column {
         if (!root.host.failed && root.selected && root.selected.id === root.pendingRenameId) renameField.text = root.selected.name
         root.pendingRenameId = ""
       }
+      if (!root.host.busy && root.installingUrl) root.installingUrl = false
       if (!root.host.busy && root.urlCandidate && root.urlCandidate.installed) {
         for (var j = 0; j < root.host.themes.length; j++) if (root.host.themes[j].id === root.urlCandidate.id) { root.selectedId = root.urlCandidate.id; break }
       }
@@ -170,6 +172,7 @@ Column {
           root.checkedUrl = text.trim()
           root.host.invoke("check-url", root.checkedUrl)
         } else if (!root.urlCandidate.installed) {
+          root.installingUrl = true
           root.host.invoke("install-url", root.checkedUrl)
         } else if (!root.urlCandidate.active) {
           root.selectedId = root.urlCandidate.id
@@ -639,6 +642,7 @@ Column {
         objectName: "installFoundThemeButton"
         visible: root.urlCandidate !== null
         text: !root.urlCandidate ? ""
+          : root.installingUrl && root.host.busy ? root.host.text("install.installingButton")
           : root.urlCandidate.active ? root.host.text("themes.active")
           : root.urlCandidate.installed ? root.host.text("themes.apply")
           : root.host.text("install.action")
@@ -651,6 +655,7 @@ Column {
             root.selectedId = root.urlCandidate.id
             root.host.invoke("apply", root.urlCandidate.id)
           } else {
+            root.installingUrl = true
             root.host.invoke("install-url", root.checkedUrl)
           }
         }

@@ -103,6 +103,7 @@
   "install.refreshed": "Refreshed %1",
   "install.help": "Community themes listed at omarchy.org. Install adds a theme; Apply changes your desktop.",
   "install.action": "Install",
+  "install.installingButton": "Installing…",
   "install.installing": "Installing theme…",
   "install.applying": "Applying theme…",
   "install.opening": "Opening theme project…",
