@@ -10,6 +10,7 @@ Column {
   property bool favoritesOnly: false
   property string selectedId: ""
   property string checkedUrl: ""
+  property string confirmingRemoveId: ""
   property bool galleryOpen: false
   property bool renameOpen: false
   property bool copyMode: false
@@ -160,6 +161,7 @@ Column {
     selectByMouse: true
     onTextChanged: {
       list.positionViewAtBeginning()
+      root.confirmingRemoveId = ""
       var trimmed = text.trim()
       if (trimmed !== root.checkedUrl) root.checkedUrl = ""
       if (/^https:\/\/\S+/.test(trimmed)) urlCheckTimer.restart()
@@ -477,7 +479,8 @@ Column {
     delegate: Rectangle {
       id: row
       required property var modelData
-      readonly property bool applyHovered: applyButton.hot
+      readonly property bool applyHovered: applyHover.hovered
+      readonly property bool confirmingRemove: root.confirmingRemoveId === row.modelData.id
       width: list.width - (scroll.visible ? scroll.width + Style.space(4) : 0)
       height: rowContent.implicitHeight
       color: row.applyHovered ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
@@ -492,7 +495,7 @@ Column {
             id: nameButton
             anchors.verticalCenter: parent.verticalCenter
             objectName: "selectThemeButton"
-            width: Math.max(0, row.width - favoriteButton.width - applyButton.width - updateButton.width - Style.space(9))
+            width: Math.max(0, row.width - favoriteButton.width - applyButton.width - uninstallButton.width - updateButton.width - Style.space(12))
             text: row.modelData.name
             selected: root.selected !== null && root.selected.id === row.modelData.id
             hasCursor: row.applyHovered
@@ -514,7 +517,7 @@ Column {
             fontFamily: root.host.themeFont
             foreground: Commons.Color.popups.text
             focusable: true
-            enabled: !root.favoritePending(row.modelData.id)
+            enabled: !root.favoritePending(row.modelData.id) && root.confirmingRemoveId === ""
             onClicked: root.requestFavorite(row.modelData)
           }
           Ui.Button {
@@ -526,21 +529,82 @@ Column {
             fontFamily: root.host.themeFont
             foreground: Commons.Color.popups.text
             focusable: true
-            enabled: !root.host.busy && row.modelData.update.canUpdate
+            enabled: !root.host.busy && root.confirmingRemoveId === "" && row.modelData.update.canUpdate
             visible: ["available", "ahead", "diverged", "error"].indexOf(row.modelData.update.status) !== -1
             width: visible ? implicitWidth : 0
             onClicked: root.host.invoke("update", row.modelData.id)
           }
-          Ui.Button {
+          Ui.PanelActionButton {
             id: applyButton
             anchors.verticalCenter: parent.verticalCenter
             objectName: "applyThemeButton"
-            text: root.host.text(row.modelData.active ? "themes.active" : "themes.apply")
+            iconText: row.modelData.active ? "󰏤" : "󰐊"
+            HoverHandler { id: applyHover }
+            tooltipText: root.host.text(row.modelData.active ? "themes.disable" : "themes.enable").arg(row.modelData.name)
             fontFamily: root.host.themeFont
-            foreground: Commons.Color.accent
+            foreground: row.modelData.active ? Commons.Color.accent : Commons.Color.popups.text
             focusable: true
-            enabled: !root.host.busy && !row.modelData.active
-            onClicked: { root.selectedId = row.modelData.id; root.host.invoke("apply", row.modelData.id) }
+            enabled: !root.host.busy && root.confirmingRemoveId === "" && (!row.modelData.active || root.host.themes.length > 1)
+            onClicked: {
+              if (row.modelData.active) root.host.invoke("disable", row.modelData.id)
+              else { root.selectedId = row.modelData.id; root.host.invoke("apply", row.modelData.id) }
+            }
+          }
+          Ui.PanelActionButton {
+            id: uninstallButton
+            anchors.verticalCenter: parent.verticalCenter
+            objectName: "uninstallThemeButton"
+            iconText: "󰆴"
+            tooltipText: root.host.text(row.modelData.isSymlink ? "themes.unlink" : "themes.uninstall").arg(row.modelData.name)
+            fontFamily: root.host.themeFont
+            foreground: row.confirmingRemove ? Commons.Color.urgent : Commons.Color.popups.text
+            focusable: true
+            visible: row.modelData.canRemove === true
+            width: visible ? implicitWidth : 0
+            enabled: !root.host.busy && (root.confirmingRemoveId === "" || row.confirmingRemove)
+            onClicked: root.confirmingRemoveId = row.confirmingRemove ? "" : row.modelData.id
+          }
+        }
+        Column {
+          width: parent.width
+          visible: row.confirmingRemove
+          spacing: Style.space(4)
+          Text {
+            objectName: "themeRemoveConfirmText"
+            width: parent.width
+            text: root.host.text(row.modelData.isSymlink ? "themes.confirmUnlink" : "themes.confirmUninstall").arg(row.modelData.name)
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            color: Commons.Color.popups.text
+            font.family: root.host.themeFont
+            font.pixelSize: Style.font.caption
+          }
+          Row {
+            spacing: Style.space(6)
+            Ui.Button {
+              objectName: "confirmUninstallThemeButton"
+              text: root.host.text(row.modelData.isSymlink ? "themes.confirmUnlinkAction" : "themes.confirmUninstallAction")
+              horizontalPadding: Style.space(4)
+              verticalPadding: Style.space(2)
+              fontFamily: root.host.themeFont
+              foreground: Commons.Color.urgent
+              focusable: true
+              enabled: !root.host.busy
+              onClicked: {
+                root.confirmingRemoveId = ""
+                root.host.invoke("remove", row.modelData.id)
+              }
+            }
+            Ui.Button {
+              objectName: "cancelUninstallThemeButton"
+              text: root.host.text("rename.cancel")
+              horizontalPadding: Style.space(4)
+              verticalPadding: Style.space(2)
+              fontFamily: root.host.themeFont
+              foreground: Commons.Color.popups.text
+              focusable: true
+              onClicked: root.confirmingRemoveId = ""
+            }
           }
         }
         Text {

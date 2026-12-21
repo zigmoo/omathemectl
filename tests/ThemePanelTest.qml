@@ -32,9 +32,9 @@ ShellRoot {
       property string value: ""
       property string argument: ""
       property var themes: [
-        {id:"alpha",name:"Alpha",nativeName:"Alpha",canRename:false,renamed:false,author:"Jane",head:"a12345678",source:{createdCommit:"a12345678",shallow:false},sourceUrl:"https://example.invalid/alpha",stock:true,overlay:false,active:true,favorite:false,preview:"",palette:[{name:"accent",color:"#112233"}],searchText:"alpha jane",update:{status:"current",canUpdate:false}},
-        {id:"beta",name:"Beta",nativeName:"Beta",canRename:true,renamed:false,author:"Élodie",head:"b12345678",source:{createdCommit:"b12345678",shallow:false},sourceUrl:"https://example.invalid/beta",stock:false,overlay:false,active:false,favorite:false,preview:"",palette:[{name:"accent",color:"#ffffff"}],searchText:"beta Élodie",update:{status:"unchecked",canUpdate:false}},
-        {id:"markup",name:"<img src='https://example.invalid/tracker'>",author:"<b>Person</b>",head:"",source:null,sourceUrl:"",stock:false,overlay:false,active:false,favorite:false,preview:"",palette:[],searchText:"markup",update:{status:"local",canUpdate:false}}
+        {id:"alpha",name:"Alpha",nativeName:"Alpha",canRename:false,renamed:false,canRemove:false,isSymlink:false,author:"Jane",head:"a12345678",source:{createdCommit:"a12345678",shallow:false},sourceUrl:"https://example.invalid/alpha",stock:true,overlay:false,active:true,favorite:false,preview:"",palette:[{name:"accent",color:"#112233"}],searchText:"alpha jane",update:{status:"current",canUpdate:false}},
+        {id:"beta",name:"Beta",nativeName:"Beta",canRename:true,renamed:false,canRemove:true,isSymlink:false,author:"Élodie",head:"b12345678",source:{createdCommit:"b12345678",shallow:false},sourceUrl:"https://example.invalid/beta",stock:false,overlay:false,active:false,favorite:false,preview:"",palette:[{name:"accent",color:"#ffffff"}],searchText:"beta Élodie",update:{status:"unchecked",canUpdate:false}},
+        {id:"markup",name:"<img src='https://example.invalid/tracker'>",author:"<b>Person</b>",canRemove:true,isSymlink:false,head:"",source:null,sourceUrl:"",stock:false,overlay:false,active:false,favorite:false,preview:"",palette:[],searchText:"markup",update:{status:"local",canUpdate:false}}
       ]
       Commons.Translations { id: translations; directory: Qt.resolvedUrl("i18n") }
       function text(key) { return translations.t(key) }
@@ -57,12 +57,15 @@ ShellRoot {
         id: timer
         interval: 180
         onTriggered: {
-          if (testHost.action === "apply" || testHost.action === "previous") {
+          if (testHost.action === "apply" || testHost.action === "previous" || testHost.action === "disable") {
             var before = testHost.active
-            testHost.active = testHost.action === "previous" ? testHost.previous : testHost.value
+            testHost.active = testHost.action === "previous" ? testHost.previous : testHost.action === "disable" ? (testHost.previous || "beta") : testHost.value
             testHost.previous = before
             testHost.previousName = before === "alpha" ? "Alpha" : "Beta"
             testHost.activeName = testHost.active === "alpha" ? "Alpha" : "Beta"
+          }
+          if (testHost.action === "remove") {
+            testHost.themes = testHost.themes.filter(function(theme) { return theme.id !== testHost.value })
           }
           if (testHost.action === "sort") testHost.sortOrder = testHost.value
           if (testHost.action === "backgrounds") testHost.gallery = {
@@ -117,12 +120,13 @@ ShellRoot {
       name: "ThemePanel"
       when: window.visible
       function initTestCase() { wait(150) }
-      function init() { tryCompare(testHost,"busy",false,2000);panel.focusTarget.text="";panel.favoritesOnly=false;panel.galleryOpen=false;panel.renameOpen=false;wait(30) }
+      function init() { tryCompare(testHost,"busy",false,2000);panel.focusTarget.text="";panel.favoritesOnly=false;panel.galleryOpen=false;panel.renameOpen=false;panel.confirmingRemoveId="";wait(30) }
       function list() { return findChild(panel,"themesList") }
       function row(index) { return list().itemAtIndex(index) }
       function test_01_preview_selection_does_not_apply() {
         compare(testHost.active,"alpha")
-        verify(!findChild(row(0),"applyThemeButton").enabled)
+        compare(findChild(row(0),"applyThemeButton").iconText,"󰏤")
+        compare(findChild(row(1),"applyThemeButton").iconText,"󰐊")
         mouseClick(findChild(row(1),"selectThemeButton"))
         compare(panel.selectedId,"beta")
         compare(testHost.active,"alpha")
@@ -314,6 +318,30 @@ ShellRoot {
         wait(40)
         keyClick(Qt.Key_Return)
         compare(testHost.delegatedSearch, "nord")
+      }
+      function test_18_disable_and_uninstall_icons_follow_omaplugctl_pattern() {
+        panel.focusTarget.text = "beta"
+        wait(40)
+        verify(findChild(row(0), "uninstallThemeButton").visible)
+        mouseClick(findChild(row(0), "applyThemeButton"))
+        compare(testHost.action, "apply")
+        tryCompare(testHost, "busy", false, 2000)
+        wait(20)
+        compare(findChild(row(0), "applyThemeButton").iconText, "󰏤")
+        mouseClick(findChild(row(0), "applyThemeButton"))
+        compare(testHost.action, "disable")
+        tryCompare(testHost, "busy", false, 2000)
+        wait(20)
+        compare(findChild(row(0), "applyThemeButton").iconText, "󰐊")
+        mouseClick(findChild(row(0), "uninstallThemeButton"))
+        compare(panel.confirmingRemoveId, "beta")
+        var confirmBtn = findChild(row(0), "confirmUninstallThemeButton")
+        tryVerify(function() { return confirmBtn.visible && confirmBtn.width > 0 }, 1000)
+        wait(20)
+        mouseClick(confirmBtn)
+        compare(testHost.action, "remove")
+        tryCompare(testHost, "busy", false, 2000)
+        compare(panel.results.length, 0)
       }
       function cleanup() { console.log("THEME TEST",qtest_results.functionName,qtest_results.failed) }
       function cleanupTestCase() { console.log("THEME UI FAIL COUNT",qtest_results.failCount);Qt.quit() }

@@ -374,6 +374,27 @@ $tests['Pristine URLs resolve wallpaper fragments and scheme names to GitHub the
     $rechecked=OmaThemeCtl\themeUrlAction('check-url','https://bjarneo.github.io/pristine/#omarchy',$fetch);
     check($rechecked['urlCandidate']['installed']);check(!$rechecked['urlCandidate']['active']);
 };
+$tests['disable switches active theme and remove uninstalls user themes and unlinks symlinks safely']=function(){
+    global $base;
+    putenv('HOME='.$base.'/remove-home');mkdir(getenv('HOME').'/.config/omarchy/themes',0700,true);
+    $userDir=getenv('HOME').'/.config/omarchy/themes/custom';mkdir($userDir,0700,true);
+    file_put_contents($userDir.'/colors.toml',"accent = '#112233'\n");
+    $linkTarget=$base.'/remove-link-target';mkdir($linkTarget,0700,true);
+    file_put_contents($linkTarget.'/colors.toml',"accent = '#445566'\n");
+    symlink($linkTarget,getenv('HOME').'/.config/omarchy/themes/linked');
+    $native=fixture();$native['discoverHome']=true;fixture($native);
+    $listed=execute('list');
+    $byId=array_column($listed['themes'],null,'id');
+    check(!$byId['alpha']['canRemove']);check($byId['custom']['canRemove']);check(!$byId['custom']['isSymlink']);
+    check($byId['linked']['canRemove']);check($byId['linked']['isSymlink']);
+    rejects(fn()=>execute('remove','alpha'),'Stock');
+    execute('apply','custom');eq(currentTheme(),'custom');
+    $disabled=execute('disable','custom');eq($disabled['active'],'alpha');
+    execute('apply','custom');eq(currentTheme(),'custom');
+    $removed=execute('remove','custom');eq($removed['active'],'alpha');check(!file_exists($userDir));
+    $unlinked=execute('remove','linked');check(!is_link(getenv('HOME').'/.config/omarchy/themes/linked'));check(is_dir($linkTarget));
+    check(str_contains($unlinked['message'],'Unlinked'));
+};
 $passed=0;$failed=0;
 foreach ($tests as $name=>$test) {
     resetState();
