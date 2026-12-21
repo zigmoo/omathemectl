@@ -350,6 +350,23 @@ $tests['legacy palette validation rejects symlinks invalid and oversized input']
     file_put_contents($path.'/alacritty.toml',str_repeat('x',65537));check(!OmaThemeCtl\installPaletteSupported($path));
     eq(glob(stateRoot().'/palette-*'),[]);
 };
+$tests['Pristine URLs resolve wallpaper fragments and scheme names to GitHub theme repositories']=function(){
+    global $base;
+    $html='<section><div class="scheme-row"><h3>Trollsk <span class="palette"></span></h3><a href="https://github.com/bjarneo/omarchy-trollsk-theme">Omarchy theme</a></div><div class="tiles"><button data-id="skogtroll">Skogtroll</button><button data-id="omarchy">Omarchy</button></div></section>'
+        .'<section><div class="scheme-row"><h3>BadHost</h3><a href="https://evil.example/bjarneo/omarchy-bad-theme">Omarchy theme</a></div><div class="tiles"><button data-id="badtile">Bad</button></div></section>';
+    $fetch=fn()=>$html;
+    $entry=OmaThemeCtl\resolveThemeUrl('https://bjarneo.github.io/pristine/#omarchy',$fetch);
+    eq($entry['themeId'],'trollsk');eq($entry['name'],'Trollsk');eq($entry['repo'],'https://github.com/bjarneo/omarchy-trollsk-theme');
+    $byScheme=OmaThemeCtl\resolveThemeUrl('https://bjarneo.github.io/pristine/#trollsk',$fetch);
+    eq($byScheme['themeId'],'trollsk');eq($byScheme['repo'],'https://github.com/bjarneo/omarchy-trollsk-theme');
+    rejects(fn()=>OmaThemeCtl\resolveThemeUrl('https://bjarneo.github.io/pristine/',$fetch),'#name');
+    rejects(fn()=>OmaThemeCtl\resolveThemeUrl('https://bjarneo.github.io/pristine/#missing',$fetch),'Could not find');
+    rejects(fn()=>OmaThemeCtl\resolveThemeUrl('https://bjarneo.github.io/pristine/#badtile',$fetch),'Could not find');
+    $path=repo('trollsk-upstream');putenv('OMATHEME_TEST_CLONE_REMOTE='.$path);
+    putenv('HOME='.$base.'/pristine-home');mkdir(getenv('HOME'),0700,true);$native=fixture();$native['discoverHome']=true;fixture($native);execute('scan','false');
+    $result=OmaThemeCtl\themeUrlAction('install-url','https://bjarneo.github.io/pristine/#omarchy',$fetch);
+    eq($result['installedTheme']['id'],'trollsk');check(!$result['installedTheme']['active']);eq(currentTheme(),'alpha');
+};
 $passed=0;$failed=0;
 foreach ($tests as $name=>$test) {
     resetState();

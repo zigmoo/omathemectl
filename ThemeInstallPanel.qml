@@ -20,6 +20,7 @@ Column {
   property bool urlOpen: false
   property var installedTheme: null
   readonly property bool busy: working || process.running
+  readonly property bool searchIsUrl: /^https:\/\/\S+/.test(search.text.trim())
   readonly property Item focusTarget: search
   readonly property var results: {
     var terms = search.text.toLowerCase().trim().split(/\s+/).filter(function(term) { return term !== "" })
@@ -88,11 +89,15 @@ Column {
     objectName: "installSearchField"
     width: parent.width
     placeholderText: root.host.text("install.search")
-    maximumLength: 200
+    maximumLength: 2048
     font.family: root.host.themeFont
     foreground: Commons.Color.popups.text
     selectByMouse: true
-    onTextChanged: list.positionViewAtBeginning()
+    onTextChanged: {
+      list.positionViewAtBeginning()
+      if (!root.urlOpen) root.installedTheme = null
+    }
+    onAccepted: if (root.searchIsUrl && !root.urlOpen && searchUrlInstall.enabled) root.invoke(root.installedTheme ? "url-apply" : "install-url", root.installedTheme ? root.installedTheme.id : search.text.trim(), false)
     Keys.onEscapePressed: {
       if (text !== "") clear()
       else root.host.close()
@@ -122,6 +127,32 @@ Column {
       onClicked: root.invoke("catalog", "", true)
     }
 
+  }
+  Column {
+    id: searchUrlForm
+    objectName: "searchUrlInstallForm"
+    width: parent.width
+    visible: root.searchIsUrl && !root.urlOpen
+    spacing: Style.space(6)
+    Text {
+      width: parent.width
+      text: root.installedTheme ? root.host.text("install.urlInstalled").arg(root.installedTheme.name) : root.host.text("install.urlHelp")
+      textFormat: Text.PlainText
+      wrapMode: Text.WordWrap
+      font.family: root.host.themeFont
+      font.pixelSize: Style.font.caption
+      color: Qt.alpha(Commons.Color.popups.text, 0.7)
+    }
+    Ui.Button {
+      id: searchUrlInstall
+      objectName: "confirmSearchUrlInstallButton"
+      text: root.busy ? root.host.text("install.working") : root.installedTheme ? root.host.text(root.installedTheme.active ? "themes.active" : "themes.apply") : root.host.text("install.action")
+      fontFamily: root.host.themeFont
+      foreground: Commons.Color.accent
+      focusable: true
+      enabled: !root.busy && !root.host.busy && (root.installedTheme ? !root.installedTheme.active : root.searchIsUrl)
+      onClicked: root.invoke(root.installedTheme ? "url-apply" : "install-url", root.installedTheme ? root.installedTheme.id : search.text.trim(), false)
+    }
   }
   Column {
     id: urlForm
@@ -187,7 +218,7 @@ Column {
     id: list
     objectName: "installResultsList"
     width: parent.width
-    height: Math.max(0, root.height - search.height - filters.height - summary.height - help.height - divider.height - status.height - root.spacing * 6 - (urlForm.visible ? urlForm.height + root.spacing : 0))
+    height: Math.max(0, root.height - search.height - filters.height - summary.height - help.height - divider.height - status.height - root.spacing * 6 - (urlForm.visible ? urlForm.height + root.spacing : 0) - (searchUrlForm.visible ? searchUrlForm.height + root.spacing : 0))
     clip: true
     spacing: Style.space(8)
     boundsBehavior: Flickable.StopAtBounds
@@ -257,7 +288,7 @@ Column {
     Text {
       anchors.centerIn: parent
       width: parent.width
-      visible: root.loaded && root.results.length === 0 && !root.busy
+      visible: root.loaded && root.results.length === 0 && !root.busy && !root.searchIsUrl
       text: root.host.text("install.empty")
       textFormat: Text.PlainText
       wrapMode: Text.WordWrap

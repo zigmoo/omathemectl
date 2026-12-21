@@ -71,6 +71,19 @@ ShellRoot {
         mouseClick(button);verify(!panel.installedTheme.active);tryCompare(panel,"busy",false,5000);verify(panel.installedTheme.active);verify(!button.enabled)
         field.text="ext::touch nope";compare(panel.installedTheme,null);verify(!button.enabled)
       }
+      function test_06_pasted_url_in_search_offers_install_and_separate_apply() {
+        panel.urlOpen=false
+        panel.focusTarget.text="https://bjarneo.github.io/pristine/#omarchy"
+        wait(40)
+        verify(panel.searchIsUrl)
+        var form=findChild(panel,"searchUrlInstallForm");verify(form.visible)
+        var button=findChild(panel,"confirmSearchUrlInstallButton");verify(button.enabled);compare(button.text,"Install")
+        mouseClick(button)
+        verify(panel.busy)
+        tryCompare(panel,"busy",false,5000)
+        compare(panel.installedTheme.id,"direct-theme")
+        verify(button.enabled || panel.installedTheme.active)
+      }
       function cleanup() { console.log("INSTALL TEST",qtest_results.functionName,qtest_results.failed) }
       function cleanupTestCase() { console.log("THEME INSTALL FAIL COUNT",qtest_results.failCount);Qt.quit() }
     }

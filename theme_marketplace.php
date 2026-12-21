@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace OmaThemeCtl;
 
 const THEME_CATALOG_URL='https://omarchy.org/themes/';
+const PRISTINE_URL='https://bjarneo.github.io/pristine/';
 function themeFromUrl(?string $url): array {
     if(!is_string($url)||strlen($url)>2048||preg_match('/[\x00-\x20\x7f]/',$url))throw new \InvalidArgumentException('Enter an HTTPS theme repository URL.');
     $parts=parse_url($url);
@@ -12,9 +13,54 @@ function themeFromUrl(?string $url): array {
     if(!validSlug($id))throw new \InvalidArgumentException('The repository URL must give a valid lowercase theme folder name.');
     return ['themeId'=>$id,'name'=>ucwords(str_replace(['-','_'],' ',$id)),'repo'=>$repo];
 }
-function themeUrlAction(string $action,?string $value): array {
-    return withLock(function()use($action,$value){
-        if($action==='install-url'){$entry=themeFromUrl($value);$message=installCatalogTheme($entry);$id=$entry['themeId'];}
+function pristineThemeFromHtml(string $html, string $fragment): array {
+    if(strlen($html)>2*1024*1024)throw new \RuntimeException('The Pristine theme page exceeds the supported size.');
+    $needle=strtolower(trim($fragment));
+    if($needle===''||preg_match('/\A[a-z0-9_-]{1,120}\z/D',$needle)!==1)throw new \InvalidArgumentException('Choose a theme or wallpaper on Pristine so the URL includes #name (for example, https://bjarneo.github.io/pristine/#omarchy).');
+    preg_match_all('~<section\b[^>]*>(.*?)</section>~si',$html,$sections);
+    $bySlug=null;
+    foreach($sections[1] as $section){
+        if(!preg_match('~\bhref=([\'"])(https://github\.com/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+/?)(?:\1)~i',$section,$link))continue;
+        $repo=rtrim(preg_replace('/\.git\z/','',$link[2]),'/');
+        $displayName='';
+        if(preg_match('~<h3\b[^>]*>(.*?)</h3>~si',$section,$heading)){
+            $displayName=trim(preg_replace('/\s+/u',' ',html_entity_decode(strip_tags($heading[1]),ENT_QUOTES|ENT_HTML5,'UTF-8')));
+        }
+        preg_match_all('~\bdata-id=([\'"])([A-Za-z0-9_-]+)\1~i',$section,$tileIds);
+        $matchedTile=false;
+        foreach($tileIds[2] as $tileId){
+            if(strtolower($tileId)===$needle){$matchedTile=true;break;}
+        }
+        $entry=themeFromUrl($repo);
+        if($displayName!=='')$entry['name']=substr($displayName,0,240);
+        if($matchedTile)return $entry;
+        $schemeSlug=strtolower(trim((string)preg_replace('/[^a-z0-9]+/i','-',$displayName),'-'));
+        if($bySlug===null&&($needle===$entry['themeId']||($schemeSlug!==''&&$needle===$schemeSlug)))$bySlug=$entry;
+    }
+    if($bySlug!==null)return $bySlug;
+    throw new \InvalidArgumentException('Could not find a matching Omarchy theme for #'.$fragment.' on Pristine.');
+}
+function fetchPristineHtml(): string {
+    $raw=run(['curl','--fail','--silent','--show-error','--proto','=https','--max-time','25','--max-filesize','2097152','--write-out',"\n%{http_code}",PRISTINE_URL],30,'',2*1024*1024+128);
+    $end=strrpos($raw,"\n");if($end===false||substr($raw,$end+1)!=='200')throw new \RuntimeException('Could not load Pristine to resolve the theme repository.');
+    return substr($raw,0,$end);
+}
+function resolveThemeUrl(?string $url, ?callable $fetchPristine=null): array {
+    if(!is_string($url)||strlen($url)>2048||preg_match('/[\x00-\x20\x7f]/',$url))throw new \InvalidArgumentException('Enter an HTTPS theme repository URL.');
+    $parts=parse_url($url);
+    $host=strtolower($parts['host']??'');
+    $path=rtrim($parts['path']??'','/');
+    if($parts&&($parts['scheme']??'')==='https'&&$host==='bjarneo.github.io'&&$path==='/pristine'&&!isset($parts['user'])&&!isset($parts['pass'])&&!isset($parts['query'])){
+        $fragment=$parts['fragment']??'';
+        if($fragment==='')throw new \InvalidArgumentException('Choose a theme or wallpaper on Pristine so the URL includes #name (for example, https://bjarneo.github.io/pristine/#omarchy).');
+        $html=$fetchPristine?$fetchPristine():fetchPristineHtml();
+        return pristineThemeFromHtml($html,$fragment);
+    }
+    return themeFromUrl($url);
+}
+function themeUrlAction(string $action,?string $value,?callable $fetchPristine=null): array {
+    return withLock(function()use($action,$value,$fetchPristine){
+        if($action==='install-url'){$entry=resolveThemeUrl($value,$fetchPristine);$message=installCatalogTheme($entry);$id=$entry['themeId'];}
         elseif($action==='url-apply'){$saved=settings();$theme=findTheme($value??'',$saved);$id=$theme['id'];$message=applyTheme($id,$saved);}
         else throw new \InvalidArgumentException('Unknown URL install action.');
         $saved=settings();$theme=findTheme($id,$saved);

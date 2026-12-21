@@ -85,7 +85,7 @@
   "runtime.installHelp": "Opens a terminal to install PHP from the Arch repositories. Enter your administrator password there if asked. This menu retries when installation finishes.",
   "runtime.launchFailed": "Could not open the installer. Run omarchy pkg add php in a terminal, then click Check again.",
   "install.tab": "Install",
-  "install.search": "Search community themes or authors…",
+  "install.search": "Search themes, authors, or paste a URL…",
   "install.refresh": "Refresh",
   "install.clear": "Clear",
   "install.count": "%1 themes",
@@ -102,7 +102,7 @@
   "install.footer": "Search uses the saved list. Refresh checks omarchy.org.",
   "install.fromUrl": "Install from URL…",
   "install.urlPlaceholder": "https://github.com/author/omarchy-name-theme",
-  "install.urlHelp": "Paste an HTTPS Git repository URL. The theme is saved in ~/.config/omarchy/themes/ under its repository name. Existing themes are preserved. Apply is a separate step.",
+  "install.urlHelp": "Paste an HTTPS Git repository or Pristine theme URL. The theme is saved in ~/.config/omarchy/themes/ under its repository name. Existing themes are preserved. Apply is a separate step.",
   "install.urlInstalled": "Installed %1. Apply when ready.",
   "search.clear": "Clear search",
   "themes.favoriteFailed": "The favorite was not confirmed. Try again."

@@ -114,6 +114,25 @@ Measured on framemoowork with 36 installed themes, Python 3.14.8 (`-B`) and PHP 
 
 The identical-command comparison replays the same 38 Omarchy and 181 Git commands and verifies equivalent command results. The complete-helper comparison verifies matching core state for all 36 themes, but includes implementation differences. These results support the PHP choice for this plugin on this machine; they do not establish a general language ranking or predict network/update latency.
 
+## PHP CVE exposure review (December 2026)
+
+Reviewed against the October 2026 ("PHP2Shell", fixed in PHP 8.5.12) and December 17, 2026 (15 CVEs, fixed in PHP 8.5.14) advisories. OmaThemeCtl runs short-lived local CLI processes via `php -n` (no `php.ini`, `opcache.enable_cli=Off`, `opcache.jit=disable`, no web SAPI, no database, and argv-array `proc_open` without shell interpolation), leaving it unexposed to these advisories:
+
+| CVE | Severity | Component / Trigger | OmaThemeCtl Exposure |
+| --- | --- | --- | --- |
+| **CVE-2026-109618** & **CVE-2026-109619** | Critical (9.2) | PHP2Shell OOM `longjmp()` / stale worker state (fixed in 8.5.12) | **None** — single-shot CLI only; patched in 8.5.12+ |
+| **CVE-2026-151070** | Critical (9.3) | `mysqlnd` / `PDO_MySQL` escaping bypass on `gb18030` | **None** — no MySQL/PDO usage |
+| **CVE-2026-128988** | Critical (9.2) | `escapeshellcmd()`, `escapeshellarg()`, `mail()` with legacy multibyte locales | **None** — never calls `escapeshell*`, `mail()`, or a shell; all subprocesses use argv-array `proc_open($argv, ...)` |
+| **CVE-2026-151113** & **CVE-2026-150630** | Critical (9.2) | Apache `mod_php` internal redirects / `virtual()` SSI | **None** — CLI only (`php -n`), no Apache |
+| **CVE-2026-150691** | Critical (9.2) | OPcache JIT shared-memory corruption | **None** — `php -n` runs with `opcache.enable_cli=Off`, `opcache.jit=disable`, no shared worker pool |
+| **CVE-2026-150739** | High | `DateTimeZone::getTransitions()` unbounded loop | **None** — only calls `gmdate('c')`, no `DateTimeZone` |
+| **CVE-2024-8928** & **CVE-2026-150387** | High / Mod | CGI/FPM/LiteSpeed aborted multipart uploads & FPM status page | **None** — CLI only |
+| **CVE-2026-150728** | Moderate | Session file handler (`session.use_strict_mode`) | **None** — no PHP sessions |
+| **CVE-2026-151055** & **CVE-2026-151056** | Moderate | SOAP WSDL parsing | **None** — SOAP not loaded or used |
+| **Streams / mbstring / DOM fixes** | Low–Mod | `compress.bzip2://`, `mb_check_encoding`/`mb_convert_encoding`, DOM | **None** — local file I/O only; external HTTPS uses `curl --proto =https`; no `mb_*` or `DOMDocument` calls |
+
+Upgrading the system `php` package to 8.5.14+ remains recommended for general host hygiene.
+
 ## Description for Agents
 
 Find your next Omarchy look. Preview theme colors and backgrounds, star the ones you love, and switch with Apply; Previous brings you back. Browse community themes or install directly from a repository URL. Give your own local theme a new display name, or use Save As to create an independent copy with fresh Git history. Follow About to the original project and update independent themes with local ClamAV scanning and protection for your edits. One bar menu takes you from discovery to a desktop that feels like yours.
